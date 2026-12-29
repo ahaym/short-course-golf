@@ -64,10 +64,10 @@ function createPhysics({ground,normal,lieAt,base},yards){
      // response for shallow chips and small hops, preserving backspin as
      // the turf absorbs more of the incoming speed on full approaches.
      const softness=green?clamp((-vn-7)/15):0
-     const e=sand?.055:green?.17-.05*softness:rough?.105:.19
+     const e=sand?.055:green?.17-.05*softness:rough?.085:.155
      v.addScaledVector(n,-vn)
      let crush=1-exp(vn/12)
-     v.multiplyScalar(1-crush*(sand?.98:green?.64+.16*softness:rough?.79:.59))
+     v.multiplyScalar(1-crush*(sand?.98:green?.64+.16*softness:rough?.88:.69))
      w.multiplyScalar(1-crush*(green?.12:sand?.94:rough?.71:.43))
      let slip=new V().crossVectors(n,w).multiplyScalar(radius).add(v)
      let J=slip.clone().multiplyScalar(-Math.min(2/7,(1+e)*-vn*.39/Math.max(.00001,slip.length())))
@@ -80,8 +80,11 @@ function createPhysics({ground,normal,lieAt,base},yards){
      // Static friction enforces pure rolling, with 5/7 of tangential gravity.
      const a=new V(0,-gravity,0);a.addScaledVector(n,-a.dot(n))
      v.addScaledVector(a,dt*5/7)
-     let loss=lie==='Green'?.56:lie==='Sand'?5.8:lie==='Rough'?2.85:1.38
-     let sp=v.length()
+     const sp=v.length()
+     // Grass resists a fast ball more strongly. Keep a base resistance
+     // at low speed so a downhill fairway still takes pace off the ball.
+     const loss=lie==='Green'?.56:lie==='Sand'?5.8:
+      lie==='Rough'?3.6+.055*sp*sp:1.85+.025*sp*sp
      if(flatDist(p,pin)*M<.054&&sp<1.55){p.copy(pin);p.y=base*M;holed=true;break}
      if(sp<=loss*dt)break
      v.multiplyScalar(1-loss*dt/sp)

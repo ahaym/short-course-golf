@@ -16,8 +16,14 @@ course.holes.forEach((h,i)=>{
 })
 courseSelect.value=course.id
 holeSelect.value=number
-document.getElementById('club').textContent=course.club.toUpperCase()
-document.getElementById('courseName').textContent=course.name
+document.body.dataset.course=course.id
+document.getElementById('club').textContent=hole.name?course.club+'  /  '+course.name:course.club.toUpperCase()
+document.getElementById('courseName').textContent=hole.name||course.name
+if(hole.tip){
+ const tip=document.getElementById('holeTip')
+ tip.textContent=hole.tip
+ tip.hidden=false
+}
 if(course.attribution){
  const credit=document.getElementById('mapCredit')
  credit.textContent=course.attribution
@@ -38,7 +44,9 @@ const T=THREE
 const chip=yards<=30
 const maxZoom=Math.max(260,yards*3)
 const framing=chip?yards+9:yards
-const teeAimRad=(hole.aim||0)*PI/180
+// Use the mapped tee bearing when supplied, otherwise aim at the stock landing area.
+const teeAim=hole.aim??layupAim(hole.carry,new V())
+const teeAimRad=teeAim*PI/180
 const teeLook=Math.min(yards*.72,185)
 const overDist=longHole?framing*.96:framing*1.25
 const presets={
@@ -128,17 +136,15 @@ function aim(){
  }
  draw()
 }
-// Aim manual layups at the fairway, keeping angles relative to the pin.
-function layupAim(carry){
- const dist=flatDist(spot,pin)
- // The preset already includes the mapped tee bearing on Skyway.
- if(strokes===0&&hole.aim!=null)return 0
+// Manual and R10 targets use the same fairway line, in degrees from the pin.
+function layupAim(carry,position=spot){
+ const dist=flatDist(position,pin)
  if(!hole.center||par===3||dist<=carry+30)return 0
- const x=spot.x/M,s=-spot.z/M
+ const x=position.x/M,s=-position.z/M
  const forward=(yards-s)*carry/dist
  if(forward<=0)return 0
  const angle=Math.atan2(hole.center(s+forward)-x,forward)-Math.atan2(-x,yards-s)
- return +fmt(clamp(angle*180/PI,-90,90))
+ return Number(clamp(angle*180/PI,-90,90).toFixed(1))
 }
 // Select the club from the remaining distance on multi-shot holes.
 function stockShot(dist){
@@ -153,15 +159,16 @@ if(par>3){
 }
 function preset(name){
  const [targetCarry,angle,rpm]=stockShot(flatDist(spot,pin))
- const defaultAim=strokes===0?(hole.aim||0):0
+ const driver=course.driverCarry??Math.max(230,Math.min(265,hole.carry))
+ const wood=course.woodCarry??215
  const shots=par>3?{
-  driver:[Math.max(230,Math.min(265,hole.carry)),11,2400,0,defaultAim],
-  wood:[215,13.5,3400,0,defaultAim],
-  iron:[175,18.5,5800,0,defaultAim],
-  wedge:[targetCarry,angle,rpm,0,defaultAim],
-  check:[Math.min(targetCarry,155),32,8500,0,defaultAim],
-  low:[Math.max(.5,targetCarry*.85),15,2800,0,defaultAim],
-  fade:[targetCarry,angle,rpm,8,defaultAim-3]
+  driver:[driver,11,2400,0,0],
+  wood:[wood,13.5,3400,0,0],
+  iron:[175,18.5,5800,0,0],
+  wedge:[targetCarry,angle,rpm,0,0],
+  check:[Math.min(targetCarry,155),32,8500,0,0],
+  low:[Math.max(.5,targetCarry*.85),15,2800,0,0],
+  fade:[targetCarry,angle,rpm,8,-3]
  }:chip?{
   driver:[245,11,2400,0,0],
   wood:[215,13,3400,0,0],
@@ -171,16 +178,17 @@ function preset(name){
   low:[yards*.52,20,1400,0,0],
   fade:[hole.carry,36,3000,8,-3]
  }:{
-  driver:[Math.max(230,Math.min(265,hole.carry)),11,2400,0,defaultAim],
-  wood:[215,13.5,3400,0,defaultAim],
-  iron:[Math.min(200,Math.max(155,hole.carry)),18.5,5800,0,defaultAim],
-  wedge:[hole.carry,32,8500,0,defaultAim],
-  check:[hole.carry+2,39,12000,0,defaultAim],
-  low:[hole.carry*.9,22,3400,0,defaultAim],
-  fade:[hole.carry,31,7900,8,defaultAim-3]
+  driver:[driver,11,2400,0,0],
+  wood:[wood,13.5,3400,0,0],
+  iron:[Math.min(200,Math.max(155,hole.carry)),18.5,5800,0,0],
+  wedge:[hole.carry,32,8500,0,0],
+  check:[hole.carry+2,39,12000,0,0],
+  low:[hole.carry*.9,22,3400,0,0],
+  fade:[hole.carry,31,7900,8,-3]
  }
  const [carry,launch,spin,axis,aim]=shots[name]||shots.wedge
- q={mode:'Carry',carry,launch,spin,axis,aim:aim+layupAim(carry),speed:81,pace:10};el('preset').value=name;form()
+ const lineAim=strokes===0&&hole.aim!=null?teeAim:layupAim(carry)
+ q={mode:'Carry',carry,launch,spin,axis,aim:aim+lineAim,speed:81,pace:10};el('preset').value=name;form()
 }
 function form(){
  let putt=q.mode==='Putt'
@@ -228,6 +236,13 @@ function holedLabel(strokes,par){
 function score(){
  el('controls').hidden=done
  el('putts').hidden=!automatic
+ const elevation=el('elevation')
+ elevation.hidden=done||!course.showElevation
+ if(!elevation.hidden){
+  const rise=base-ground(spot.x,spot.z)/M
+  elevation.textContent=Math.abs(rise)<.5?'Level with pin':
+   (rise>0?'↗  ':'↘  ')+fmt(Math.abs(rise))+' yd '+(rise>0?'uphill':'downhill')
+ }
  if(automatic){
   const {expected,feet,odds,lie,dist}=automatic,total=strokes+expected,delta=total-par
   const putting=feet!==undefined
@@ -262,7 +277,7 @@ function startTurn(saved){
 }
 function reset(){
  round.reset()
- el('target').value=hole.aim||0
+ el('target').value=teeAim
  el('reading').textContent=el('warning').textContent=''
  document.querySelector("main").scrollTop=0
  clock?.stop();timer?.stop();busy=done=false;previous=null;strokes=0;automatic=null
@@ -289,13 +304,14 @@ function finish(r,replay){
  busy=false;el('phase').textContent=''
  if(!replay){
   strokes+=r.penalty?2:1
-  if(!r.penalty){spot=r.end.clone();el('target').value=0}
+  if(!r.penalty)spot=r.end.clone()
   let dist=flatDist(spot,pin)
   automatic=r.penalty||r.holed?null:expectedFinish(lieAt(spot),dist,autoFinish.checked)
   done=r.holed||!!automatic
   if(!r.penalty&&!done){
    const [carry,launch,spin]=par>3?stockShot(dist):[clamp(+fmt(dist*.87),.5,200),40,4500]
    q={mode:'Carry',pace:Math.max(.1,+fmt(dist*3)),aim:layupAim(carry),carry,launch,spin,axis:0,speed:32}
+   el('target').value=q.aim
    el('preset').value='custom'
   }
   if(done)round.afterShot(null,strokes+(automatic?.expected??0))

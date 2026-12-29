@@ -9,6 +9,7 @@
 <div class="row" style="margin-bottom:10px">
 <select id="sky" aria-label="Sky"></select>
 </div>
+<p id="holeTip" hidden></p>
 <div id="roundBar">
 <div class="row"><strong id="player"></strong><button id="players">Players</button><button id="card">Scorecard</button></div>
 <div id="total"></div>
@@ -27,7 +28,7 @@
 <button type="submit" class="selected">Start round</button>
 </form>
 </dialog>
-<section><div><small id="score"></small><h2 id="distance"></h2></div><button id="reset">Restart</button></section>
+<section><div><small id="score"></small><h2 id="distance"></h2><span id="elevation" hidden></span></div><button id="reset">Restart</button></section>
 <div id="monitor" hidden>
 <div class="row"><small>APPROACH R10</small><button id="toggle" class="selected">Use manual</button></div>
 <div id="live">
@@ -69,6 +70,8 @@
 <script src="js/courses/clover.js"></script>
 <script src="js/courses/headland.js"></script>
 <script src="js/courses/skyway.js"></script>
+<script src="js/courses/alder-scenery.js"></script>
+<script src="js/courses/alder.js"></script>
 <script src="js/world.js"></script>
 <script src="js/physics.js"></script>
 <script src="js/putting.js"></script>

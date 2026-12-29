@@ -27,6 +27,7 @@ function buildWorld(course,hole){
   bunker:[course.bunkerColor||'#fff8e5',course.bunkerEdge||'#53662e',course.bunkerEdgeWidth||.85,'#ff0000'],
   water:['#245169','#52672e',1,'#0000ff']
  }
+ course.paintRough?.(c,hole,xHalf,sMin,sMax)
  const outline=d3.line().curve(d3.curveCatmullRomClosed.alpha(.5)).context(c)
  function paint(maskPass){
   function patches(shapes,[color,edge,width,code],stripes=false){
@@ -34,8 +35,22 @@ function buildWorld(course,hole){
     c.beginPath();outline(shape)
     if(edge){c.strokeStyle=maskPass?'#000000':edge;c.lineWidth=width;c.stroke()}
     c.fillStyle=maskPass?code:color;c.fill()
+    if(!maskPass&&course.sandLip&&code===surfaces.bunker[3]){
+     c.save();c.clip();c.translate(.45,-.36)
+     c.beginPath();outline(shape);c.strokeStyle=course.sandLip;c.lineWidth=1.15;c.stroke();c.restore()
+    }
     if(!maskPass&&stripes){
      c.save();c.clip()
+     if(course.mowingAngle){
+      c.translate(0,yards/2);c.rotate(course.mowingAngle)
+      c.fillStyle='rgba(255,255,215,.085)'
+      for(let sx=-maxSpan;sx<maxSpan;sx+=16)c.fillRect(sx,-maxSpan,8,2*maxSpan)
+      c.rotate(-2*course.mowingAngle)
+      c.fillStyle='rgba(17,66,35,.075)'
+      for(let sx=-maxSpan;sx<maxSpan;sx+=16)c.fillRect(sx,-maxSpan,8,2*maxSpan)
+      c.restore()
+      continue
+     }
      c.fillStyle='rgba(255,255,220,0.065)'
      for(let sx=-xHalf;sx<xHalf;sx+=14)c.fillRect(sx,sMin,7,spanZ)
      c.restore()
@@ -99,7 +114,10 @@ function buildWorld(course,hole){
    }
   }
   let tee=clamp((hypot(x,s)-9)/8)
-  return (teeHeight*(1-tee)+tee*(hill*(1-flat)+flat*(greenHeight+slope[0]*x+slope[1]*(s-yards)+.035*(cos(.22*x)-1))))*(1-lake)-1.38*lake-(course.bunkerDepth||.81)*sand
+  // Blend shaped greens back into the apron on the same mesh used for ball contact.
+  const relief=flat&&hole.contour?hole.contour(x,s-yards):.035*(cos(.22*x)-1)
+  const surface=greenHeight+slope[0]*x+slope[1]*(s-yards)+relief
+  return (teeHeight*(1-tee)+tee*(hill*(1-flat)+flat*surface))*(1-lake)-1.38*lake-(course.bunkerDepth||.81)*sand
  }
  for(let y=0,i=0;y<texH;y++)for(let x=0;x<texW;x++,i+=4){
   let k=1+R(-.075,.075)+.026*sin(y*.062+x*.019)+.018*sin(x*.18)*cos(y*.127)+.023*sin(x*.036+y*.025)*sin(y*.008)
@@ -214,7 +232,7 @@ function buildWorld(course,hole){
  const pole=mesh(new T.CylinderGeometry(.014,.014,2.55),basic(0x32362a),0,base+1.27,yards)
  let flag=new T.PlaneGeometry(1.05,.62,24,2)
  for(let i=0;i<flag.attributes.position.count;i++){let a=flag.attributes.position,x=a.getX(i)+.525;a.setXYZ(i,-x,a.getY(i)-x*.09,.11*sin(x*8))}
- const pennant=mesh(flag,basic(0xffcf00),0,base+2.25,yards)
+ const pennant=mesh(flag,basic(course.flagColor??0xffcf00),0,base+2.25,yards)
  const markerOffset=course.teeMarkerOffset??(yards<=30?1.6:4)
  for(let x of [-markerOffset,markerOffset])mesh(new T.SphereGeometry(.16),new T.MeshLambertMaterial({color:course.teeColor??0xffffff}),x,teeHeight+.14,0)
  const ball=mesh(new T.SphereGeometry(.029),basic(0xffffff),0,teeHeight+.04,0)
