@@ -64,6 +64,7 @@ def push_shot_sync(
         headers={
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}",
+            "User-Agent": "garmin-bridge/1.0",
         },
         method="POST",
     )
