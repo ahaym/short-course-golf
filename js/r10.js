@@ -1,13 +1,13 @@
-// Centered strike with a horizontal club path along the target line.
-// Estimate dynamic loft from vertical launch. A floor avoids extreme
-// tilt on very low strikes where launch is a poor proxy for loft.
-function neutralPathAxis(start,launch){
+// Compare both angles in the monitor's frame, before applying target aim.
+function faceLaunchAxis(face,start,launch){
+ if(!Number.isFinite(face))return 0
  const rad=Math.PI/180
- // Use launch relative to the monitor, before adding the in-game target.
- const face=start/.86
+ // Use the gap directly as a curvature proxy. Inferring club path from
+ // this small difference would amplify errors in the reported face.
+ const gap=(face-start)*rad
  const loft=Math.max(10,Math.min(85,launch/.8))*rad
- // Tilt of the normal to the plane containing the path and face normal.
- return Math.atan2(Math.sin(face*rad)*Math.cos(loft),Math.sin(loft))/rad
+ const tilt=Math.atan2(Math.sin(gap)*Math.cos(loft),Math.sin(loft))/rad
+ return .85*tilt
 }
 
 // Keep the Garmin feed independent of shot simulation and score state.

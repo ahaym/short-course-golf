@@ -55,10 +55,23 @@ const presets={
  Green:[yards-1,chip?19:33,.32,.64,44],
  Aerial:[yards/2,framing*1.55,1.48,.20,51]
 }
+if(renderer.mapView){
+ const span=Math.max(25,yards*1.5)
+ presets.Overview=[yards/2,span,0,0,40]
+ presets.Tee=[yards*.12,span*.4,0,0,40]
+ presets.Green=[yards,Math.min(60,span),0,0,40]
+ presets.Aerial=[yards/2,span*1.4,0,0,40]
+ document.querySelector('aside').textContent='2D course · Drag to pan · Scroll or pinch to zoom'
+}
 let state=presets.Overview.slice(),timer,active='Overview'
 const buttons=d3.select('nav').selectAll('button').data(Object.keys(presets)).join('button').text(d=>d).on('click',(e,d)=>go(d))
 function draw(){
  let [s,r,p,a,f,x=0,cy]=state
+ if(renderer.mapView){
+  buttons.classed('active',d=>d===active)
+  renderer.drawMap(scene,x,s,r)
+  return
+ }
  camera.fov=f;camera.updateProjectionMatrix()
  let y=cy??height(x,s)+.7
  camera.position.set(x+r*cos(p)*sin(a),y+r*sin(p),r*cos(p)*cos(a)-s)
@@ -84,7 +97,10 @@ let last=d3.zoomIdentity
 view.call(d3.zoom().scaleExtent([.0001,10000]).on('zoom',e=>{
  if(busy)return;timer?.stop();active=''
  let t=e.transform
- if(t.k===last.k){state[3]-=(t.x-last.x)*.006;state[2]=clamp(state[2]+(t.y-last.y)*.005,.035,1.55)}
+ if(renderer.mapView){
+  state[5]=(state[5]??0)-(t.x-last.x)/renderer.pixelsPerYard
+  state[0]+=(t.y-last.y)/renderer.pixelsPerYard
+ }else if(t.k===last.k){state[3]-=(t.x-last.x)*.006;state[2]=clamp(state[2]+(t.y-last.y)*.005,.035,1.55)}
  state[1]=clamp(state[1]*last.k/t.k,9,maxZoom);last=t;draw()
 })).on('dblclick.zoom',()=>go('Overview'))
 const el=id=>document.getElementById(id),fmt=x=>x.toFixed(1)
@@ -123,7 +139,7 @@ function monitor(){
  el('controls').hidden=live||done||round.waiting
  el('hit').hidden=!done&&(live||round.waiting)
  el('target').disabled=busy||done||round.waiting
- el('neutralPath').disabled=busy
+ el('axisMode').disabled=busy
  el('autoFinish').disabled=el('foam').disabled=el('strength').disabled=el('spinBlend').disabled=busy
  el('connection').textContent=!server?'Reconnecting to server…':!connected?'Waiting for Garmin Golf':busy?'Shot in progress':done?'Hole complete':round.waiting?'Waiting for next player':'Ready for shot'
  el('setup').hidden=connected
@@ -335,6 +351,7 @@ function animate(r,replay=false){
  el('phase').textContent=r.putt?'Putting…':'Launching…';ball.visible=true;busy=true;pole.visible=pennant.visible=!r.putt;timer?.stop();active='';el('controls').disabled=el('hit').disabled=el('replay').disabled=true
  monitor()
  if(aimLine)aimLine.visible=false
+ if(renderer.mapView)state=full(presets.Overview)
  remove(trace);let frames=r.frames,origin=frames[0].p,d=r.end.clone().sub(origin).setY(0).normalize()
  trace=line(frames.map(f=>f.p.clone().divideScalar(M).add(new V(0,.035,0))),0xffe16c)
  const angle=Math.atan2(-d.x,-d.z),at=d3.bisector(f=>f.time).right
@@ -343,7 +360,7 @@ function animate(r,replay=false){
  let p=f.p.clone().lerp(next.p,(t-f.time)/Math.max(.00001,next.time-f.time));place(p)
  trace.geometry.setDrawRange(0,i+1)
  let rem=flatDist(p,r.end),cam=clamp(rem*.42+5,r.putt?3:7,25)
- state=[-p.z/M,cam,.28+.38*exp(-rem/10),angle+.24,47,p.x/M,p.y/M+.35]
+ if(!renderer.mapView)state=[-p.z/M,cam,.28+.38*exp(-rem/10),angle+.24,47,p.x/M,p.y/M+.35]
  el('phase').textContent=f.phase+' · '+fmt(flatDist(p,origin)*(r.putt?3:1))+(r.putt?' ft':' yd')
  draw()
  if(ms*.00135>=r.time+.5){clock.stop();finish(r,replay)}
@@ -385,12 +402,23 @@ function hitShot(){
  }
 }
 setupFoamControls()
-const neutralPath=el('neutralPath')
-try{neutralPath.checked=localStorage.getItem('golf.neutralPath')==='true'}catch{}
-el('axisHelp').hidden=!neutralPath.checked
-neutralPath.onchange=()=>{
- el('axisHelp').hidden=!neutralPath.checked
- try{localStorage.setItem('golf.neutralPath',String(neutralPath.checked))}catch{}
+const axisMode=el('axisMode')
+try{
+ const saved=localStorage.getItem('golf.axisMode')
+ if(['garmin','face','zero'].includes(saved))axisMode.value=saved
+ else if(localStorage.getItem('golf.neutralPath')==='true')axisMode.value='face'
+}catch{}
+function showAxisHelp(){
+ const help=el('axisHelp')
+ help.hidden=axisMode.value==='garmin'
+ help.textContent=axisMode.value==='zero'
+  ?'Keeps the starting direction and spin rate. The ball flies without side curve.'
+  :'The ball curves toward the clubface direction from its starting line. Uses a 0° axis when face data is missing.'
+}
+showAxisHelp()
+axisMode.onchange=()=>{
+ showAxisHelp()
+ try{localStorage.setItem('golf.axisMode',axisMode.value)}catch{}
 }
 connectR10({
  onStatus(data){
@@ -411,14 +439,15 @@ connectR10({
   const warn=el('warning')
   if(busy||done||round.open||round.waiting){warn.textContent='Shot ignored. Wait for Ready for shot.';return}
   if(!el('target').checkValidity()){warn.textContent='Shot ignored. Set target between −90° and 90°.';return}
-  const {speed,launch,aim,spin,axis}=reading
-  const estimated=neutralPath.checked?neutralPathAxis(aim,launch):null
+  const {speed,launch,aim,spin,axis,face}=reading
+  const mode=axisMode.value
+  const estimated=mode==='zero'?0:mode==='face'?faceLaunchAxis(face,aim,launch):null
   warn.textContent=''
   try{
    playShot({mode:'Ball speed',speed,launch,aim:aim+target(),spin,axis:estimated??axis})
    const boost=previous.rawSpeed===undefined?'':' → '+fmt(previous.speed)+' mph adjusted'
    const spinChange=previous.rawSpin===undefined?'':' → '+Math.round(previous.adjustedSpin)+' rpm adjusted'
-   const axisChange=estimated===null?'':' → '+fmt(estimated)+'° estimated'
+   const axisChange=mode==='zero'?' → 0° (zero sidespin)':mode==='garmin'?'':!Number.isFinite(face)?' → 0° (no face data)':' → '+fmt(estimated)+'° estimated'
    el('reading').textContent='R10 · '+fmt(speed)+' mph'+boost+' · '+fmt(launch)+'° launch · '+fmt(aim)+'° start · '+Math.round(spin)+' rpm'+spinChange+' · '+fmt(axis)+'° axis'+axisChange+' · '+target()+'° target'
   }catch(err){warn.textContent=err.message}
  }
@@ -470,8 +499,28 @@ addEventListener('keydown',e=>{
  e.preventDefault()
  toggleFullscreen()
 })
-document.addEventListener('fullscreenchange',()=>{syncWakeLock();resize()})
-document.addEventListener('webkitfullscreenchange',()=>{syncWakeLock();resize()})
+document.addEventListener('fullscreenchange',()=>{syncWakeLock();scheduleResize()})
+document.addEventListener('webkitfullscreenchange',()=>{syncWakeLock();scheduleResize()})
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncWakeLock()})
-function resize(){let w=innerWidth<=780?innerWidth:innerWidth-326,h=innerWidth<=780?innerHeight*.54:innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(w,h);camera.aspect=w/h;presets.Overview[1]=longHole?Math.min(maxZoom,overDist*Math.max(1,1.15/camera.aspect)):Math.min(maxZoom,framing*Math.max(1.25,1.29/camera.aspect));if(active==='Overview')state=full(presets.Overview);draw()}
-d3.select(window).on('resize',resize);resize();reset();d3.select('#status').remove()
+function resize(redraw=true){
+ const w=innerWidth<=780?innerWidth:innerWidth-326,h=innerWidth<=780?innerHeight*.54:innerHeight
+ if(!w||!h)return
+ // Limit physical pixels even in fullscreen on a high-DPI display. Updating
+ // size and ratio together avoids allocating an intermediate drawing buffer.
+ const ratio=Math.min(devicePixelRatio,1.25,Math.sqrt(renderer.pixelBudget/(w*h)))
+ const canvas=renderer.domElement
+ if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio)){
+  renderer.setDrawingBufferSize(w,h,ratio)
+ }
+ canvas.style.width=w+'px';canvas.style.height=h+'px'
+ camera.aspect=w/h
+ if(!renderer.mapView)presets.Overview[1]=longHole?Math.min(maxZoom,overDist*Math.max(1,1.15/camera.aspect)):Math.min(maxZoom,framing*Math.max(1.25,1.29/camera.aspect))
+ if(active==='Overview')state=full(presets.Overview)
+ if(redraw)draw()
+}
+let pendingResize
+function scheduleResize(){
+ cancelAnimationFrame(pendingResize)
+ pendingResize=requestAnimationFrame(()=>resize())
+}
+d3.select(window).on('resize',scheduleResize);resize(false);reset();d3.select('#status').remove()

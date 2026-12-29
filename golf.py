@@ -1,8 +1,11 @@
 """Local golf game and Garmin Golf E6-compatible TCP receiver."""
 import asyncio
 import json
+import os
 import socket
 from pathlib import Path
+
+import garmin_bridge
 
 PORT = 2483
 ROOT = Path(__file__).resolve().parent
@@ -136,6 +139,20 @@ async def messages(reader, writer):
             yield obj
 
 
+def report_shot(club_type, ball, club):
+    key = os.environ.get("TEXTQL_API_KEY", "").strip()
+    if not key:
+        return
+    # Keep network latency off the Garmin handshake and game event loop.
+    asyncio.get_running_loop().run_in_executor(
+        None, garmin_bridge.push_shot_sync,
+        garmin_bridge.make_rpc_url(os.environ.get("TEXTQL_HOST", garmin_bridge.DEFAULT_HOST)),
+        key, os.environ.get("TEXTQL_APP_ID", garmin_bridge.DEFAULT_APP_ID),
+        os.environ.get("GOLF_SESSION", "Default"), club_type, ball,
+        club if isinstance(club, dict) else {},
+    )
+
+
 async def garmin(reader, writer):
     async def send(kind, **fields):
         writer.write(json.dumps(dict(Type=kind, **fields), allow_nan=False).encode())
@@ -147,6 +164,7 @@ async def garmin(reader, writer):
             await send("SimCommand", SubType="Ping")
 
     ping = None
+    club_type = "Unknown"
     ball = club = None
     peer = writer.get_extra_info("peername")
     print("Receiver connection", peer, flush=True)
@@ -174,13 +192,16 @@ async def garmin(reader, writer):
                 continue
             if not ping:
                 break
-            if kind == "SetBallData":
+            if kind == "SetClubType":
+                club_type = msg.get("ClubType") or club_type
+            elif kind == "SetBallData":
                 ball = msg.get("BallData")
             elif kind == "SetClubData":
                 club = msg.get("ClubData")
             elif kind == "SendShot":
                 try:
                     shot = normalize(ball, club)
+                    report_shot(club_type, ball, club)
                     print("Shot", shot, flush=True)
                     publish(dict(shot=shot))
                 except ValueError as error:
@@ -214,6 +235,8 @@ async def main():
     game = await asyncio.start_server(web, "127.0.0.1", 8000)
     receiver = await asyncio.start_server(garmin, "0.0.0.0", PORT)
     print(f"Game   http://127.0.0.1:8000/\nGarmin Golf   {lan_address()}   port {PORT}", flush=True)
+    if os.environ.get("TEXTQL_API_KEY", "").strip():
+        print("TextQL shot reporting enabled", flush=True)
     async with game, receiver:
         await asyncio.gather(game.serve_forever(), receiver.serve_forever())
 

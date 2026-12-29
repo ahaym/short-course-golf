@@ -50,13 +50,15 @@ Greens use expected PGA Tour putts. Turn on **Auto-finish under 20 yd** to finis
 
 Off the green, the game estimates the chance of finishing in two strokes. The chance drops linearly from 0 to 20 yards, from 95% to 65% on fairway, 85% to 50% in rough and 70% to 40% in sand. These are gameplay estimates. A missed save counts as three strokes. For example, a 55% sand save chance adds 2.45 expected strokes. Penalties still require another shot.
 
-## Optional R10 spin-axis estimate
+## R10 spin axis
 
-Turn on **Estimate spin axis with 0° path** in the R10 panel to model a centered strike with a straight, level club path. The game keeps the measured horizontal launch and adds your aim target as usual. Only the spin axis changes. The readout shows the original and estimated tilt.
+In the R10 panel, **Spin axis** defaults to **Garmin R10**. Select **Zero sidespin (0° axis)** for straight flight along the measured starting line, with your aim target applied. The full spin rate becomes backspin. Slopes can still deflect the ball after landing.
 
-The game estimates face angle by dividing horizontal launch direction by 0.86 before adding your aim target. It estimates dynamic loft by dividing vertical launch by 0.8 and limiting the result to 10–85°. These estimates replace the reported club data in the tilt calculation. A straight start gives zero tilt. Shots that start left curve left and shots that start right curve right, so this model cannot reproduce a push-draw or pull-fade.
+Select **Model from face and launch** to estimate tilt. The game subtracts horizontal launch direction from the reported clubface angle before applying your aim target. A face pointing left of the starting line produces leftward curve, a face pointing right produces rightward curve, and matching angles give a straight shot. A 0° face is valid. If face data is missing, the game uses a 0° spin axis.
 
-The option defaults off, is saved locally and works independently of foam compensation. It does not change manual shots, existing replays or raw Garmin data.
+The game uses this difference directly as a proxy for curvature. It estimates loft from vertical launch divided by 0.8, bounded to 10–85°, and reduces the resulting tilt by 15%. The model ignores reported club path. The readout shows the original and estimated tilt.
+
+Your selection is saved locally and works independently of foam compensation. It does not change manual shots, existing replays or raw Garmin data.
 
 ## Foam balls
 
@@ -110,6 +112,18 @@ Copy a hole into a course’s `holes` array in `js/courses/`. For a new course, 
 The R10 panel shows the reported launch values with spin axis converted to right-positive degrees. The browser calculates flight and ground results. Read distances and scores in the browser. The phone receives a shot completion acknowledgement with placeholder distances.
 
 ## TextQL Data App bridge
+
+To report shots while playing, start the main game with your API key set in the server environment.
+
+```sh
+TEXTQL_API_KEY="<your-api-key>" GOLF_SESSION="Practice" python3 golf.py
+```
+
+The server forwards each valid R10 shot once, even if the browser ignores it during cooldown. It sends Garmin's club selection and raw ball and club data before game adjustments. Manual shots and replays are excluded. The server logs upload results. Without a key, reporting stays off. The game honors `TEXTQL_HOST`, `TEXTQL_APP_ID` and `GOLF_SESSION` (default `Default`).
+
+### Standalone bridge
+
+Run this separately when the game is stopped. Both receivers use the same port.
 
 `garmin_bridge.py` listens on the same Garmin Golf E6 Connect TCP port (`2483`) and forwards each completed shot over HTTPS to the TextQL Data App (`https://textql.textql.com/app/93f9a96b-8274-40f8-8e44-9bb4ed5ded22`) via `AppService/InvokeAppComputeFunction` (`ingest_shot`).
 
