@@ -424,5 +424,44 @@ el('fields').addEventListener('keydown',e=>{
  if(e.key==='Enter'&&!e.repeat){e.preventDefault();hitShot()}
 })
 el('reset').onclick=reset;el('replay').onclick=()=>animate(previous,true)
+let wakeLock=null,wakePending=false,wantWake=false
+const fullEl=()=>document.fullscreenElement||document.webkitFullscreenElement
+async function syncWakeLock(){
+ wantWake=Boolean(fullEl())
+ if(!wantWake){
+  const lock=wakeLock;wakeLock=null
+  try{await lock?.release()}catch{}
+  return
+ }
+ if(wakeLock||wakePending||!navigator.wakeLock||document.visibilityState!=='visible')return
+ wakePending=true
+ try{
+  const lock=await navigator.wakeLock.request('screen')
+  if(!wantWake){try{await lock.release()}catch{};return}
+  wakeLock=lock
+  lock.addEventListener('release',()=>{if(wakeLock===lock)wakeLock=null})
+ }catch{}finally{wakePending=false}
+}
+async function toggleFullscreen(){
+ try{
+  if(fullEl()){
+   await (document.exitFullscreen?.()||document.webkitExitFullscreen?.())
+  }else{
+   const root=document.documentElement
+   await (root.requestFullscreen?.()||root.webkitRequestFullscreen?.())
+  }
+ }catch{}
+ syncWakeLock()
+}
+addEventListener('keydown',e=>{
+ if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||e.key.toLowerCase()!=='f')return
+ const t=e.target
+ if(t&&(t.isContentEditable||t.matches?.('input,textarea,select')))return
+ e.preventDefault()
+ toggleFullscreen()
+})
+document.addEventListener('fullscreenchange',()=>{syncWakeLock();resize()})
+document.addEventListener('webkitfullscreenchange',()=>{syncWakeLock();resize()})
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncWakeLock()})
 function resize(){let w=innerWidth<=780?innerWidth:innerWidth-326,h=innerWidth<=780?innerHeight*.54:innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(w,h);camera.aspect=w/h;presets.Overview[1]=longHole?Math.min(maxZoom,overDist*Math.max(1,1.15/camera.aspect)):Math.min(maxZoom,framing*Math.max(1.25,1.29/camera.aspect));if(active==='Overview')state=full(presets.Overview);draw()}
 d3.select(window).on('resize',resize);resize();reset();d3.select('#status').remove()
