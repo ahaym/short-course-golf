@@ -1,4 +1,4 @@
-"""Local Augusta game and Garmin Golf E6-compatible TCP receiver."""
+"""Local golf game and Garmin Golf E6-compatible TCP receiver."""
 import asyncio
 import json
 import socket
@@ -8,10 +8,10 @@ PORT = 2483
 ROOT = Path(__file__).resolve().parent
 # Only serve the game assets. Never resolve a client-supplied filesystem path.
 ASSETS = {
-    b"/": (ROOT / "AugustaGolf.html", "text/html"),
+    b"/": (ROOT / "index.html", "text/html"),
     b"/golf.css": (ROOT / "golf.css", "text/css"),
 }
-for folder in ("js", "vendor"):
+for folder in ("js", "js/courses", "vendor"):
     for script in (ROOT / folder).glob("*.js"):
         ASSETS[b"/" + script.relative_to(ROOT).as_posix().encode()] = (script, "text/javascript")
 clients = set()

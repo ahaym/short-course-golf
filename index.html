@@ -6,6 +6,24 @@
 <select id="course" aria-label="Course"></select>
 <select id="hole" aria-label="Hole" style="width:55%"></select>
 </div>
+<div id="roundBar">
+<div class="row"><strong id="player"></strong><button id="players">Players</button><button id="card">Scorecard</button></div>
+<div id="total"></div>
+<div class="row" id="advance" hidden><button id="next"></button><button id="pause">Pause</button></div>
+<div id="roundEnd" hidden>Round complete</div>
+</div>
+<dialog id="roundDialog" aria-labelledby="roundTitle">
+<div class="row"><h2 id="roundTitle"></h2><button id="closeRound">Close</button></div>
+<div id="scores"><table id="scorecard"></table><button id="newRound">New round</button></div>
+<form id="roster">
+<p>Tee off in list order. Then whoever is farthest from the pin plays next.</p>
+<div id="names"></div>
+<button type="button" id="addPlayer">+ Add player</button>
+<label>Start on<select id="startHole"></select></label>
+<p id="replaceWarning">Starting a new round clears this course’s scores and current shot.</p>
+<button type="submit" class="selected">Start round</button>
+</form>
+</dialog>
 <section><div><small id="score"></small><h2 id="distance"></h2></div><button id="reset">Restart</button></section>
 <div id="monitor" hidden>
 <div class="row"><small>APPROACH R10</small><button id="toggle" class="selected">Use manual</button></div>
@@ -36,16 +54,21 @@
 <div class="tabs"><button type="button">Carry</button><button type="button">Ball speed</button><button type="button">Putt</button></div>
 <div id="fields"></div><p id="help"></p><p id="error" role="alert"></p></fieldset>
 <button id="hit" type="button">Hit shot</button></div>
-<button id="next" hidden style="width:100%;background:#ffdf80;color:#14291d;margin-bottom:12px">Next hole</button>
+
 <article><div class="row"><small id="last">SHOT DATA</small><button id="replay" disabled>Replay</button></div><div id="message" aria-live="polite"></div><div id="results"></div><p id="note">Carry uses level ground. The downhill tee shot can fly farther. Positive aim starts right and positive spin axis curves right.</p></article></main>
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/three.min.js"></script>
 <script src="js/courses.js"></script>
+<script src="js/courses/azalea.js"></script>
+<script src="js/courses/tideline.js"></script>
+<script src="js/courses/clover.js"></script>
+<script src="js/courses/headland.js"></script>
 <script src="js/world.js"></script>
 <script src="js/physics.js"></script>
 <script src="js/putting.js"></script>
 <script src="js/foam.js"></script>
 <script src="js/r10.js"></script>
+<script src="js/round.js"></script>
 <script src="js/game.js"></script>
 <!--
 The MIT License
