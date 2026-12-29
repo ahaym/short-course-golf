@@ -18,27 +18,42 @@ function buildWorld(course,hole){
  // Draw the same paths twice so turf colors never determine the lie.
  // Red marks sand, green distinguishes fairway and putting surface, blue marks water.
  const surfaces={
-  fairway:[course.fairway||'#83a943','#608831',5,'#007800'],
-  tee:['#9bbc55','#6e973c',2,'#007800'],
+  fairway:[course.fairway||'#83a943',course.fairwayEdge||'#608831',5,'#007800'],
+  tee:[course.teeColor||'#9bbc55',course.fairwayEdge||'#6e973c',2,'#007800'],
   surround:['#749537',null,0,'#000000'],
-  green:['#afc962','#759939',3,'#00ff00'],
-  bunker:['#fff8e5','#53662e',.85,'#ff0000'],
+  green:[course.greenColor||'#afc962',course.greenEdge||'#759939',3,'#00ff00'],
+  bunker:[course.bunkerColor||'#fff8e5',course.bunkerEdge||'#53662e',course.bunkerEdgeWidth||.85,'#ff0000'],
   water:['#245169','#52672e',1,'#0000ff']
  }
  const outline=d3.line().curve(d3.curveCatmullRomClosed.alpha(.5)).context(c)
  function paint(maskPass){
-  function patches(shapes,[color,edge,width,code]){
+  function patches(shapes,[color,edge,width,code],stripes=false){
    for(const shape of shapes||[]){
     c.beginPath();outline(shape)
     if(edge){c.strokeStyle=maskPass?'#000000':edge;c.lineWidth=width;c.stroke()}
     c.fillStyle=maskPass?code:color;c.fill()
+    if(!maskPass&&stripes){
+     c.save();c.clip()
+     c.fillStyle='rgba(255,255,220,0.065)'
+     for(let sx=-xHalf;sx<xHalf;sx+=14)c.fillRect(sx,sMin,7,span)
+     c.restore()
+    }
    }
   }
-  patches(hole.fairways,surfaces.fairway)
+  if(!maskPass&&hole.mounds&&course.moundColor){
+   for(const [mx,ms,mr] of hole.mounds){
+    const g=c.createRadialGradient(mx,ms,mr*.12,mx,ms,mr*1.12)
+    g.addColorStop(0,course.moundColor)
+    g.addColorStop(.55,course.moundMid||course.moundColor)
+    g.addColorStop(1,'rgba(0,0,0,0)')
+    c.fillStyle=g;c.beginPath();c.arc(mx,ms,mr*1.12,0,PI*2);c.fill()
+   }
+  }
+  patches(hole.fairways,surfaces.fairway,!!course.stripes)
   const r=yards<=30?2:6
   patches(hole.tees||[[[-r,-r],[r,-r],[r,r],[-r,r]]],surfaces.tee)
   patches(hole.surrounds,surfaces.surround)
-  patches(hole.greens,surfaces.green)
+  patches(hole.greens,surfaces.green,!!course.stripes)
   patches(hole.bunkers,surfaces.bunker)
   patches(hole.water,surfaces.water)
  }
@@ -80,9 +95,9 @@ function buildWorld(course,hole){
     if(u<1){const q=1-u*u;hill+=mh*q*q}
    }
   }
-  let tee=clamp((hypot(x,s)-9)/8)
-  return (teeHeight*(1-tee)+tee*(hill*(1-flat)+flat*(greenHeight+slope[0]*x+slope[1]*(s-yards)+.035*(cos(.22*x)-1))))*(1-lake)-1.38*lake-.81*sand
- }
+ let tee=clamp((hypot(x,s)-9)/8)
+ return (teeHeight*(1-tee)+tee*(hill*(1-flat)+flat*(greenHeight+slope[0]*x+slope[1]*(s-yards)+.035*(cos(.22*x)-1))))*(1-lake)-1.38*lake-(course.bunkerDepth||.81)*sand
+}
  for(let y=0,i=0;y<size;y++)for(let x=0;x<size;x++,i+=4){
   let k=1+R(-.075,.075)+.026*sin(y*.062+x*.019)+.018*sin(x*.18)*cos(y*.127)+.023*sin(x*.036+y*.025)*sin(y*.008)
   for(let j=0;j<3;j++)data[i+j]*=k
@@ -109,7 +124,15 @@ function buildWorld(course,hole){
   waves.fillStyle='rgba(208,238,255,'+R(.015,.18)+')';waves.fillRect(R(0,512),R(0,512),R(2,25),R(.5,2))
  }
  let ripple=tex(waves);ripple.wrapS=ripple.wrapT=T.RepeatWrapping;ripple.repeat.set(Math.round(11*span/320),Math.round(11*span/320))
- mesh(water,new T.MeshPhongMaterial({bumpMap:ripple,bumpScale:.33,color:course.sea??0x184353,specular:0xc6e5ff,shininess:32}),0,0,zCenter)
+ const waterMat=new T.MeshPhongMaterial({bumpMap:ripple,bumpScale:.33,color:course.sea??0x184353,specular:0xc6e5ff,shininess:course.waterShine||32})
+ mesh(water,waterMat,0,0,zCenter)
+ if(sky&&course.reflectiveWater){
+  sky.onChange(p=>{
+   if(p.waterColor)waterMat.color.setHex(p.waterColor)
+   if(p.waterSpec)waterMat.specular.setHex(p.waterSpec)
+   waterMat.shininess=p.sunEl<18?95:42
+  })
+ }
  // Procedural tree cutouts, turned about the vertical axis with the camera.
  function treeArt(n){
   let a=canvas(512,768),pine=n<6,floral=n>9
@@ -133,28 +156,40 @@ function buildWorld(course,hole){
   return new T.MeshBasicMaterial({map:tex(a),alphaTest:.48,side:T.DoubleSide})
  }
  function fescueArt(n){
-  let a=canvas(256,256),reed=n>=4
-  for(let i=0;i<(reed?70:95);i++){
-   let bx=128+R(-64,64),lean=R(-58,58),top=R(reed?18:62,155)
-   let hue=reed?R(40,56):R(38,54),sat=reed?R(26,42):R(36,56),lit=reed?R(44,62):R(46,68)
-   a.strokeStyle='hsl('+hue+','+sat+'%,'+lit+'%)';a.lineWidth=R(1.8,3.6)
-   a.beginPath();a.moveTo(bx,256);a.quadraticCurveTo(bx+lean*.4,(256+top)*.55,bx+lean,top);a.stroke()
-   if(reed&&i%3===0){
-    a.fillStyle='hsl(34,28%,'+R(62,78)+'%)';a.beginPath();a.ellipse(bx+lean,top,4.5,11,lean*.008,0,PI*2);a.fill()
+  let a=canvas(256,256),reed=n>=4,flower=n===5
+  // Natural olive-green base blending into warm golden-straw tips (lit via MeshLambertMaterial).
+  for(let i=0;i<(reed?95:135);i++){
+   let bx=128+R(-84,84),lean=R(-56,56),top=R(reed?42:96,184)
+   const g=a.createLinearGradient(bx,256,bx+lean,top)
+   g.addColorStop(0,'hsl('+R(82,102)+','+R(32,44)+'%,'+R(18,26)+'%)')
+   g.addColorStop(0.58,'hsl('+R(64,82)+','+R(34,46)+'%,'+R(28,38)+'%)')
+   g.addColorStop(1,'hsl('+R(42,54)+','+R(38,54)+'%,'+R(40,52)+'%)')
+   a.strokeStyle=g;a.lineWidth=R(2.0,4.0)
+   a.beginPath();a.moveTo(bx,256);a.quadraticCurveTo(bx+lean*.4,(256+top)*.54,bx+lean,top);a.stroke()
+   if(flower&&i%8===0){
+    a.fillStyle=rand()<.5?'#f2d16b':rand()<.5?'#f5efe0':'#e69cb3'
+    a.beginPath();a.arc(bx+lean,top+R(0,12),R(2.4,4.5),0,PI*2);a.fill()
+   } else if(reed&&!flower&&i%4===0){
+    a.fillStyle='hsl(38,32%,'+R(46,58)+'%)';a.beginPath();a.ellipse(bx+lean,top,3.6,9,lean*.008,0,PI*2);a.fill()
    }
   }
-  return new T.MeshBasicMaterial({map:tex(a),alphaTest:.35,side:T.DoubleSide})
+  return new T.MeshLambertMaterial({map:tex(a),alphaTest:.32,side:T.DoubleSide})
  }
  const links=course.foliage==='links'
- const mats=links?d3.range(6).map(fescueArt):d3.range(12).map(treeArt),trees=[],plane=new T.PlaneGeometry(1,1)
- function tree(x,s,h,n){
-  let w=links?h*1.45:h*(n<6?.49:n<10?.88:1.35),y=height(x,s)
+ const mats=d3.range(12).map(treeArt),fescueMats=links?d3.range(6).map(fescueArt):[],trees=[],plane=new T.PlaneGeometry(1,1)
+ function tree(x,s,h,n,shadow=true){
+  let w=h*(n<6?.49:n<10?.88:1.35),y=height(x,s)
   if(y<.5)return
   let obj=mesh(plane,mats[n],x,y+h*.49-.16,s);obj.scale.set(w,h,1);trees.push(obj)
-  if(!links){
+  if(shadow){
    c.save();c.translate(x,s);c.rotate(-.36);c.scale(h*.7,w*.47)
    let g=c.createRadialGradient(-.75,0,0,-.75,0,1);g.addColorStop(0,'#0b2118a6');g.addColorStop(.72,'#11271d67');g.addColorStop(1,'#19281300');c.fillStyle=g;c.fillRect(-1.75,-1,2,2);c.restore()
   }
+ }
+ function fescue(x,s,h,n){
+  let y=height(x,s)
+  if(y<.45)return
+  let obj=mesh(plane,fescueMats[n%fescueMats.length],x,y+h*.44-.2,s);obj.scale.set(h*2.15,h,1);trees.push(obj)
  }
  if(course.forest!==false&&!links)for(let i=0;i<880;i++){
   let x=R(-145,145),s=R(-92,212)
@@ -162,15 +197,16 @@ function buildWorld(course,hole){
  }
  for(let [x,s,count] of hole.groves||[]){
   if(links){
-   for(let i=0;i<count*2;i++)tree(x+R(-12,12),s+R(-12,12),R(1.6,3.4),Math.floor(R(0,6)))
+   for(let i=0;i<count*4;i++)fescue(x+R(-16,16),s+R(-16,16),R(1.0,2.2),Math.floor(R(0,6)))
   } else {
    for(let i=0;i<count;i++)tree(x+R(-6,6),s+R(-6,6),R(18,30),Math.floor(R(0,6)))
    if(course.forest!==false)for(let i=0;i<count*3;i++)tree(x+R(-9,9),s+R(-7,7),R(1.3,2.5),rand()<.4?10:rand()<.5?11:7)
   }
  }
  if(typeof course.scenery==='function'){
-  course.scenery({scene,T,course,hole,height,span,xHalf,sMin,sMax,zCenter,sky,canvas,tex,mesh})
+  course.scenery({scene,T,course,hole,height,span,xHalf,sMin,sMax,zCenter,sky,canvas,tex,mesh,tree,fescue,waterMat,ripple,R})
  }
+ turf.needsUpdate=true
  const base=height(0,yards),basic=color=>new T.MeshBasicMaterial({color,side:T.DoubleSide})
  const pole=mesh(new T.CylinderGeometry(.014,.014,2.55),basic(0x32362a),0,base+1.27,yards)
  let flag=new T.PlaneGeometry(1.05,.62,24,2)
