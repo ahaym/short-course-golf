@@ -101,6 +101,16 @@ function aim(){
  }
  draw()
 }
+// Aim manual layups at the fairway, keeping angles relative to the pin.
+function layupAim(carry){
+ const dist=flatDist(spot,pin)
+ if(!hole.center||par===3||dist<=carry+30)return 0
+ const x=spot.x/M,s=-spot.z/M
+ const forward=(yards-s)*carry/dist
+ if(forward<=0)return 0
+ const angle=Math.atan2(hole.center(s+forward)-x,forward)-Math.atan2(-x,yards-s)
+ return +fmt(clamp(angle*180/PI,-90,90))
+}
 // Select the club from the remaining distance on multi-shot holes.
 function stockShot(dist){
  if(dist>230)return [hole.carry,14,2800]
@@ -126,7 +136,7 @@ function preset(name){
   fade:[hole.carry,36,3000,8,-3]
  }:{wedge:[hole.carry,32,8500,0,0],check:[hole.carry+2,39,12000,0,0],low:[hole.carry*.9,22,3400,0,0],fade:[hole.carry,31,7900,8,-3]}
  const [carry,launch,spin,axis,aim]=shots[name]
- q={mode:'Carry',carry,launch,spin,axis,aim,speed:81,pace:10};el('preset').value=name;form()
+ q={mode:'Carry',carry,launch,spin,axis,aim:aim+layupAim(carry),speed:81,pace:10};el('preset').value=name;form()
 }
 function form(){
  let putt=q.mode==='Putt'
@@ -241,7 +251,7 @@ function finish(r,replay){
   done=r.holed||!!automatic
   if(!r.penalty&&!done){
    const [carry,launch,spin]=par>3?stockShot(dist):[clamp(+fmt(dist*.87),.5,200),40,4500]
-   q={mode:'Carry',pace:Math.max(.1,+fmt(dist*3)),aim:0,carry,launch,spin,axis:0,speed:32}
+   q={mode:'Carry',pace:Math.max(.1,+fmt(dist*3)),aim:layupAim(carry),carry,launch,spin,axis:0,speed:32}
    el('preset').value='custom'
   }
   if(done)round.afterShot(null,strokes+(automatic?.expected??0))

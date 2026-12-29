@@ -14,7 +14,7 @@ Choose **Players** to start a round with one to four players sharing the same de
 
 All courses are fictional. Some use published yardages from real courses.
 
-[Headland Bay · Cliff Course](http://127.0.0.1:8000/#headland/1) plays 18 holes at par 72 over 5,411 yards. The red tees use the shortest distances on [TheGrint’s scorecard](https://thegrint.com/golf-courses/rest-of-world/japan/kawana-hotel-golf-course/fuji), labeled Ladies. Terrain, coastlines and hazards are illustrative. Try the [500-yard 11th](http://127.0.0.1:8000/#headland/11) or the [downhill coastal 15th](http://127.0.0.1:8000/#headland/15). On par 4s and 5s the manual stock shot adjusts to the remaining distance.
+[Headland Bay · Cliff Course](http://127.0.0.1:8000/#headland/1) plays 18 holes at par 72 over 5,411 yards. The red tees use the shortest distances on [TheGrint’s scorecard](https://thegrint.com/golf-courses/rest-of-world/japan/kawana-hotel-golf-course/fuji), labeled Ladies. Terrain, coastlines and hazards are illustrative. Try the [500-yard 11th](http://127.0.0.1:8000/#headland/11) or the [downhill coastal 15th](http://127.0.0.1:8000/#headland/15). Use **Yardages** to see the fairway bends and straight-line distances from the tee. Manual layups aim toward the fairway. R10 targets remain relative to the pin.
 
 Azalea Pines plays nine holes at par 27 over 1,055 yards. The game uses [these published yardages](https://www.golfcompendium.com/2021/03/augusta-national-par-3-course.html). Holes 2–9 have illustrative terrain, greens and hazards.
 
@@ -76,7 +76,7 @@ Copy a hole into a course’s `holes` array in `js/courses/`. For a new course, 
 
 - Use yards for `yards` (tee to pin), `tee` and `green` (heights above water), and `carry` (stock level-ground shot). Set `par` to 4 or 5 for multi-shot holes. It defaults to 3. Boundaries extend 85 yards either side and at least 30 yards past the pin.
 - Set `slope` to [rightward grade, forward grade]. A value of 0.01 rises one percent.
-- Each turf or hazard shape is a closed curve through [right, forward] points. The tee is [0, 0] and the pin is [0, yards]. Keep the playing green within 16 yards of the pin for automatic putting. Use the second Azalea Pines hole as a template. Only the original hole needs aerial coordinate conversion.
+- Each turf or hazard shape is a closed curve through [right, forward] points. The tee is [0, 0] and the pin is [0, yards]. Headland Bay also defines a centerline and terrain profile through stations in `js/courses/headland.js`. Keep the playing green within 16 yards of the pin for automatic putting. Use the second Azalea Pines hole as a template. Only the original hole needs aerial coordinate conversion.
 - Each optional grove uses [right, forward, tree count]. Course colors and forest settings are optional.
 
 ## Connect your Approach R10

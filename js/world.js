@@ -68,7 +68,8 @@ function buildWorld(course,hole){
    return (teeHeight+(surface-teeHeight)*t*t*(3-2*t))*(1-lake)-1.38*lake-.5*sand
   }
   let flat=clamp((17-hypot(s-yards,x))/6);flat=flat*flat*(3-2*flat)
-  let hill=greenHeight-.2+(teeHeight-greenHeight-.05)*clamp((yards-20-s)/(yards-27))**1.6+.78*sin(x*.12+s*.03)*cos(s*.1)+.48*sin(x*.27-s*.14)+.35*cos(s*.29+x*.08)+Math.max(0,s-yards-18)*.09
+  const level=hole.terrain?hole.terrain(x,s):greenHeight-.2+(teeHeight-greenHeight-.05)*clamp((yards-20-s)/(yards-27))**1.6
+  let hill=level+.78*sin(x*.12+s*.03)*cos(s*.1)+.48*sin(x*.27-s*.14)+.35*cos(s*.29+x*.08)+Math.max(0,s-yards-18)*.09
   let tee=clamp((hypot(x,s)-9)/8)
   return (teeHeight*(1-tee)+tee*(hill*(1-flat)+flat*(greenHeight+slope[0]*x+slope[1]*(s-yards)+.035*(cos(.22*x)-1))))*(1-lake)-1.38*lake-.81*sand
  }
@@ -145,11 +146,16 @@ function buildWorld(course,hole){
  const cup=mesh(new T.CircleGeometry(.059,48),basic(0x162317),0,base+.006,yards)
  cup.rotation.x=-PI/2
  const labels=[]
- for(let s of [...(yards<=30?d3.range(5,yards-3,5):yards>200?d3.range(50,yards-24,50):d3.range(25,yards-9,25)),yards]){
-  let a=canvas(256,96);a.fillStyle='#0d3328ef';a.beginPath();a.roundRect(3,3,250,90,45);a.fill();a.fillStyle='#fff5cc';a.font='bold 46px Arial';a.textAlign='center';a.fillText(s+' yd',128,64)
-  let sp=new T.Sprite(new T.SpriteMaterial({map:tex(a),depthTest:false}));sp.position.set(0,height(0,s)+(yards<=30?1.4:3.9),-s);sp.visible=false;sp.renderOrder=10;labels.push(sp);scene.add(sp)
+ const routeCenter=hole.center||(()=>0)
+ function guidePoint(s,lift){
+  const x=routeCenter(s)
+  return new T.Vector3(x,height(x,s)+lift,-s)
  }
- let route=new T.Line(new T.BufferGeometry().setFromPoints(d3.range(yards+1).map(s=>new T.Vector3(0,height(0,s)+.32,-s))),new T.LineDashedMaterial({color:0xffefb3,dashSize:1,gapSize:.8}))
+ for(let s of [...(yards<=30?d3.range(5,yards-3,5):yards>200?d3.range(50,yards-24,50):d3.range(25,yards-9,25)),yards]){
+  let a=canvas(256,96);a.fillStyle='#0d3328ef';a.beginPath();a.roundRect(3,3,250,90,45);a.fill();a.fillStyle='#fff5cc';a.font='bold 46px Arial';a.textAlign='center';a.fillText(Math.round(hypot(routeCenter(s),s))+' yd',128,64)
+  let sp=new T.Sprite(new T.SpriteMaterial({map:tex(a),depthTest:false}));sp.position.copy(guidePoint(s,yards<=30?1.4:3.9));sp.visible=false;sp.renderOrder=10;labels.push(sp);scene.add(sp)
+ }
+ let route=new T.Line(new T.BufferGeometry().setFromPoints(d3.range(yards+1).map(s=>guidePoint(s,.32))),new T.LineDashedMaterial({color:0xffefb3,dashSize:1,gapSize:.8}))
  route.computeLineDistances();route.visible=false;scene.add(route)
  // Sample the same triangles used by the renderer.
  function ground(x,z){
