@@ -70,6 +70,7 @@ Keep the HTML, CSS, `js/` and `vendor/` together for offline play. No build step
 | `js/physics.js`, `js/putting.js` | Ball flight, bounce, roll and expected putts |
 | `js/foam.js` | Speed and spin correction and saved settings |
 | `js/r10.js`, `golf.py` | Browser event feed and local Garmin receiver |
+| `garmin_bridge.py` | Local Garmin TCP :2483 to TextQL Data App bridge |
 | `js/round.js` | Players, scorecard, turn order and countdown |
 | `js/game.js` | Gameplay, camera, scoring and replay |
 | `vendor/` | Local copies of Three.js and D3 |
@@ -91,6 +92,23 @@ Copy a hole into a course’s `holes` array in `js/courses/`. For a new course, 
 4. Wait for each animation to finish. Shots during replay, manual mode or after the hole ends are ignored. Use **Use manual** for short chips the radar misses. Landing and stopping on the green triggers the original expected-putts scoring. **Play again** returns to the tee.
 
 The R10 panel shows the reported launch values with spin axis converted to right-positive degrees. The browser calculates flight and ground results. Read distances and scores in the browser. The phone receives a shot completion acknowledgement with placeholder distances.
+
+## TextQL Data App bridge
+
+`garmin_bridge.py` listens on the same Garmin Golf E6 Connect TCP port (`2483`) and forwards each completed shot over HTTPS to the TextQL Data App (`https://textql.textql.com/app/93f9a96b-8274-40f8-8e44-9bb4ed5ded22`) via `AppService/InvokeAppComputeFunction` (`ingest_shot`).
+
+1. Create a TextQL API key in **Settings -> API Keys** for a user with access to the app.
+2. Smoke-test the TextQL connection before pairing the R10:
+   ```bash
+   TEXTQL_API_KEY="<your-api-key>" python3 garmin_bridge.py --test-shot
+   ```
+3. Start the live bridge on a computer on the same Wi-Fi (or phone hotspot) as Garmin Golf:
+   ```bash
+   TEXTQL_API_KEY="<your-api-key>" python3 garmin_bridge.py --debug
+   ```
+   It prints the computer's LAN IP and port (`2483`). Enter that IP in Garmin Golf (**Golf Sim -> TruGolf E6 Connect -> Play on PC**). You can also open `http://<LAN-IP>:2483/` from the phone browser to verify reachability.
+
+Override defaults with `--host`, `--app-id`, `--session`, or `--port` (or env vars `TEXTQL_HOST`, `TEXTQL_APP_ID`, `GOLF_SESSION`, `GARMIN_PORT`).
 
 ## Troubleshooting
 
