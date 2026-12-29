@@ -3,8 +3,10 @@
 // Scorecard: https://par-5.com/courses/nj/essex-county-country-club-west-orange-nj/
 // Hole names and notes: the club's own course tour (essexcountycc.com/golf),
 // The Fried Egg's review (thefriedegg.com/courses/essex-county-country-club),
-// Golfadelphia's 2023 profile and Golf Club Atlas. Layouts are illustrative,
-// drawn from aerials and those descriptions. Tillinghast on the front
+// Golfadelphia's 2023 profile and Golf Club Atlas. Layouts refined against
+// frames from The DROP Podcast's "Playing Essex County CC" video (YouTube
+// _Os2JXqCFjo) — notably the Turtle Pond's position on No. 8 and the big
+// bunker hugging the left of the No. 6 green. Tillinghast on the front
 // (1 is a Gil Hanse rebuild), Raynor/Banks templates on the back.
 // Stations: [forward, center, half-width, elevation, cross slope in percent].
 // Elevations are feet; back-nine tee-to-green changes as reported by The Fried Egg.
@@ -82,7 +84,7 @@ courses.push({id:'essex',club:'Essex County CC',name:'West Orange · Gold tees',
   // difficult back-to-front green; misses left are better than right.
   essexHole(3,164,8,20,[.016,.012],
    [[80,0,12,13,2]],
-   [[-13,-6],[14,-7],[16,150]],
+   [[-14,-8],[-16,0],[14,-6]],
    'No. 6 · Tillie. Uphill par 3 — take an extra club to a difficult back-to-front green. Miss left if you miss; trouble surrounds the right side. Par is good anytime.'),
   // No. 7 "Long" — The first Raynor/Banks hole, a monster three-shot par 5
   // (650 from the tips). Avoid the left bunker off the tee and the fairway
@@ -100,7 +102,7 @@ courses.push({id:'essex',club:'Essex County CC',name:'West Orange · Gold tees',
    [[120,-3,23,20,2],[230,-6,22,10,-2],[330,-4,19,13,2]],
    [[18,-10],[-15,-12],[24,300]],
    'No. 8 · Turtle Pond. Downhill off the tee, left-center, with the pond waiting at driving distance. It is reachable with an uphill 200-yard second — but the green has a false front, a deep bunker right and a tight one left.',
-   [[-40,258],[-8,250],[18,264],[16,292],[-14,300],[-38,284]]),
+   [[-16,196],[16,190],[38,212],[36,250],[8,262],[-14,244]]),
   // No. 9 "Short" — The Short template, Raynor-styled: the smallest green
   // on the course, straight uphill with a huge fronting bunker, two-tiered
   // and back to front. Add club. No room for bailout.
