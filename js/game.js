@@ -35,9 +35,9 @@ const framing=chip?yards+9:yards
 const maxZoom=Math.max(260,yards*1.55)
 const teeAimRad=(hole.aim||0)*PI/180
 const teeLook=Math.min(yards*.72,185)
-const overDist=longHole?Math.min(340,framing*.88):framing*1.25
+const overDist=longHole?framing*.96:framing*1.25
 const presets={
- Overview:[longHole?yards*.44:yards/2,overDist,chip?.60:longHole?.26:.46,longHole?.22:.52,longHole?43:40],
+ Overview:[longHole?yards*.45:yards/2,overDist,chip?.60:longHole?.31:.46,longHole?.23:.52,longHole?44:40],
  Tee:[teeLook*cos(teeAimRad),teeLook+11,Math.atan2(teeHeight-height(teeLook*sin(teeAimRad),teeLook*cos(teeAimRad))+2.4,teeLook),-teeAimRad,longHole?36:29,teeLook*sin(teeAimRad)],
  Green:[yards-1,chip?19:33,.32,.64,44],
  Aerial:[yards/2,framing*1.55,1.48,.20,51]
