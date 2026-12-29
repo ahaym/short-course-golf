@@ -12,12 +12,19 @@ function createPhysics({ground,normal,lieAt,base},yards){
   let w=new V(-d.z,0,d.x).applyAxisAngle(v,b).multiplyScalar(q.spin*PI/30)
   return [v.multiplyScalar(speed),w]
  }
- // Midpoint flight integration. Smooth empirical approximations to dimpled-ball coefficients.
+ // Dynamic pressure times ball area divided by mass, excluding speed squared.
+ const aero=.5*1.205*PI*radius**2/.04593
+ // Empirical fit to level-ground PGA/LPGA carry, apex and landing angle.
+ // Spin ratio is the speed of the ball's surface relative to airspeed.
  function accel(v,w){
-  let speed=v.length(), S=radius*w.length()/Math.max(speed,.001)
-  let k=.5*1.205*PI*radius**2/.04593
-  let a=v.clone().multiplyScalar(-k*speed*(.226+.105*Math.min(S,.8)+.06*exp(-speed/12)))
-  a.addScaledVector(new V().crossVectors(w,v).normalize(),k*speed**2*.34*(1-exp(-4*S)))
+  const speed=v.length(),spinRatio=radius*w.length()/Math.max(speed,.001)
+  // Drag rises as the ball slows through 31 m/s. The separate spin
+  // contribution saturates, keeping drag bounded even near the apex.
+  const spinDrag=(spinRatio/.132)**4
+  const cd=.18+.082*spinDrag/(1+spinDrag)+.24/(1+(speed/31)**6)
+  const cl=.5*(1-exp(-4.1*spinRatio))/(1+.6*spinRatio)
+  const a=v.clone().multiplyScalar(-aero*speed*cd)
+  a.addScaledVector(new V().crossVectors(w,v).normalize(),aero*speed**2*cl)
   a.y-=gravity;return a
  }
  function step(p,v,w,dt){
@@ -35,60 +42,92 @@ function createPhysics({ground,normal,lieAt,base},yards){
  }
  function solve(p,q){
   let lo=0,hi=115
-  if(reference(p,q,hi)<q.carry)throw Error('Carry is too long for this launch and spin. Reduce carry or change launch.')
+  // A high, spinning shot can lose carry at extreme speeds. Look for
+  // the peak before rejecting a target, then solve on the rising side.
+  if(reference(p,q,hi)<q.carry){
+   let left=lo,right=hi
+   hi=0
+   for(let i=0;i<18;i++){
+    const third=(right-left)/3,a=left+third,b=right-third
+    const da=reference(p,q,a),db=reference(p,q,b)
+    if(da>=q.carry||db>=q.carry){hi=da>=q.carry?a:b;break}
+    if(da<db)left=a;else right=b
+   }
+   if(!hi)throw Error('Carry is too long for this launch and spin. Reduce carry or change launch.')
+  }
   for(let i=0;i<23;i++){let m=(lo+hi)/2;if(reference(p,q,m)<q.carry)lo=m;else hi=m}
   return (lo+hi)/2
  }
+ // Contact and rolling resistance are independent. Speeds in m/s, drag in
+ // m/s². A deep strike loses more rebound and forward speed than a glancing one.
+ const turf={
+  Green:  {rebound:.18, give:.81, crushSpeed:8.5, spinLoss:.14, grip:.52, drag:.56, grass:0},
+  Fairway:{rebound:.17, give:.72, crushSpeed:11, spinLoss:.43, grip:.45, drag:1.85, grass:.025},
+  Rough:  {rebound:.10, give:.89, crushSpeed:11, spinLoss:.71, grip:.52, drag:3.6, grass:.055},
+  Sand:   {rebound:.06, give:.98, crushSpeed:9, spinLoss:.94, grip:.62, drag:5.8, grass:0}
+ }
+ // Speed of the contact point relative to the turf. For a solid sphere
+ // (I = 2mr²/5), a tangential impulse of 2/7 of slip cancels it exactly.
+ function grip(v,w,n,limit){
+  const slip=new V().crossVectors(n,w).multiplyScalar(radius).add(v)
+  const needed=slip.length()*2/7
+  if(!needed)return true
+  const impulse=slip.multiplyScalar(-Math.min(1,limit/needed)*2/7)
+  v.add(impulse)
+  w.addScaledVector(new V().crossVectors(n,impulse),-2.5/radius)
+  return needed<=limit
+ }
  function simulate(start,q){
-  const p=start.clone(),dt=1/180,putt=q.mode==='Putt',speed=putt?Math.sqrt(2*.56*q.pace*.3048):q.mode==='Carry'?solve(p,q):q.speed*.44704
+  const p=start.clone(),dt=1/180,putt=q.mode==='Putt',speed=putt?Math.sqrt(2*turf.Green.drag*q.pace*.3048):q.mode==='Carry'?solve(p,q):q.speed*.44704
   let [v,w]=putt?[direction(p,q.aim).multiplyScalar(speed),new V()]:launch(p,q,speed)
-  let axis=v.clone().setY(0).normalize(),rolling=putt,landed=putt?start.clone():null,high=p.y,maxRun=0,penalty='',holed=false,phase=putt?'Putting':'Flight',frames=[],time=0,bounces=0
+  let axis=v.clone().setY(0).normalize(),rolling=putt,skidding=false,landed=putt?start.clone():null,high=p.y,maxRun=0,penalty='',holed=false,phase=putt?'Putting':'Flight',frames=[],time=0,bounces=0
   function record(){frames.push({p:p.clone(),time,phase})}
   record()
   for(let i=1;i<=5400;i++){
    time=i*dt
-   if(!rolling)step(p,v,w,dt)
+   if(!rolling&&!skidding)step(p,v,w,dt)
    else p.addScaledVector(v,dt)
    let floor=ground(p.x,p.z),lie=lieAt(p)
    high=Math.max(high,p.y)
    if(lie==='Out'||(lie==='Water'&&p.y<=radius)){penalty=lie;break}
-   if(rolling||p.y<=floor+radius){
+   if(rolling||skidding||p.y<=floor+radius){
     p.y=floor+radius
-    let n=normal(p),vn=v.dot(n)
-    if(!rolling&&vn<0){
+    const n=normal(p),vn=v.dot(n),surface=turf[lie]||turf.Rough
+    if(!rolling&&!skidding&&vn<0){
      if(!landed){landed=p.clone();record()}
      bounces++;phase='Bounce'
-     // Energy loss from turf deformation, then a friction impulse on a solid sphere.
-     const green=lie==='Green',sand=lie==='Sand',rough=lie==='Rough'
-     // A steeper impact sinks farther into a soft green. Keep the existing
-     // response for shallow chips and small hops, preserving backspin as
-     // the turf absorbs more of the incoming speed on full approaches.
-     const softness=green?clamp((-vn-7)/15):0
-     const e=sand?.055:green?.17-.05*softness:rough?.085:.155
+     const steepness=-vn/v.length()
+     const crush=1-exp(vn/surface.crushSpeed)
+     const rebound=-vn*surface.rebound*(1-.55*steepness)
      v.addScaledVector(n,-vn)
-     let crush=1-exp(vn/12)
-     v.multiplyScalar(1-crush*(sand?.98:green?.64+.16*softness:rough?.88:.69))
-     w.multiplyScalar(1-crush*(green?.12:sand?.94:rough?.71:.43))
-     let slip=new V().crossVectors(n,w).multiplyScalar(radius).add(v)
-     let J=slip.clone().multiplyScalar(-Math.min(2/7,(1+e)*-vn*.39/Math.max(.00001,slip.length())))
-     v.add(J);w.addScaledVector(new V().crossVectors(n,J),-2.5/radius)
-     if(-vn*e>.4&&bounces<5){v.addScaledVector(n,-vn*e);p.y+=.0001}
-     else {rolling=true;phase='Roll'}
+     v.multiplyScalar(1-crush*surface.give)
+     w.multiplyScalar(1-crush*surface.spinLoss)
+     const sticks=grip(v,w,n,surface.grip*(rebound-vn))
+     if(rebound>.4&&bounces<5){v.addScaledVector(n,rebound);p.y+=.0001}
+     else {rolling=sticks;skidding=!sticks;phase=rolling?'Roll':'Skid'}
+    }
+    if(skidding||rolling){
+     v.addScaledVector(n,-v.dot(n))
+     const a=new V(0,-gravity,0);a.addScaledVector(n,-a.dot(n))
+     if(skidding){
+      // Grass slows a low runner even before it stops skidding.
+      v.addScaledVector(a,dt)
+      v.multiplyScalar(1/(1+surface.grass*v.length()*dt))
+      if(grip(v,w,n,surface.grip*gravity*n.y*dt)){
+       skidding=false;rolling=true;phase='Roll'
+      }
+     }else{
+      // Static friction enforces pure rolling on the local slope.
+      v.addScaledVector(a,dt*5/7)
+     }
     }
     if(rolling){
-     v.addScaledVector(n,-v.dot(n))
-     // Static friction enforces pure rolling, with 5/7 of tangential gravity.
-     const a=new V(0,-gravity,0);a.addScaledVector(n,-a.dot(n))
-     v.addScaledVector(a,dt*5/7)
      const sp=v.length()
-     // Grass resists a fast ball more strongly. Keep a base resistance
-     // at low speed so a downhill fairway still takes pace off the ball.
-     const loss=lie==='Green'?.56:lie==='Sand'?5.8:
-      lie==='Rough'?3.6+.055*sp*sp:1.85+.025*sp*sp
+     const loss=surface.drag+surface.grass*sp*sp
      if(flatDist(p,pin)*M<.054&&sp<1.55){p.copy(pin);p.y=base*M;holed=true;break}
      if(sp<=loss*dt)break
      v.multiplyScalar(1-loss*dt/sp)
-     if(v.dot(axis)<-.05)phase='Spin back'
+     phase=putt?'Putting':v.dot(axis)<-.05?'Spin back':'Roll'
     }
    }
    if(landed)maxRun=Math.max(maxRun,p.clone().sub(landed).dot(axis)/M)

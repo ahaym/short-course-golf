@@ -5,17 +5,19 @@ function compensatedSpeed(mph, maxPercent) {
   return mph * (1 + maxPercent / 100 * ratio / (1 + ratio))
 }
 
-// Short-game heuristic, about 3,020 rpm at 31.7 mph and 33°.
-// Bound the angle for unusual launches and cap only the modeled component.
-function modeledSpin(mph, launch) {
+// Treat speed and launch as a weak prior. Even a very low reading can
+// represent a real running shot, so never replace it with the full estimate.
+function modeledSpin(mph, launch, measured) {
   const degrees = Math.max(5, Math.min(50, launch))
   const rpm = 175 * mph * Math.sin(degrees * Math.PI / 180)
-  return Math.min(12000, Math.round(rpm / 10) * 10)
+  const gap = Math.min(12000, rpm) - measured
+  // Correct about a quarter of small discrepancies and taper to ±600 rpm.
+  return measured + 600 * Math.tanh(gap / 2400)
 }
 
 function compensateFoam(input, boost, blend) {
   const speed = compensatedSpeed(input.speed, boost)
-  const estimate = modeledSpin(speed, input.launch)
+  const estimate = modeledSpin(speed, input.launch, input.spin)
   const spin = input.spin + (estimate - input.spin) * (blend / 100)
   return {...input, speed, spin}
 }

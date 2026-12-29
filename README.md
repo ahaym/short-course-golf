@@ -56,7 +56,15 @@ Turn on **Foam ball compensation** for R10 shots or manual **Ball speed** entrie
 
 The curve is a starting estimate. Different foam balls can need different corrections. Compare speeds from similar swings with a regular ball and adjust **Maximum boost** until the adjusted value is close. At the default 20% maximum, a 40 mph reading becomes 41.6 mph, 80 becomes 88 and 120 becomes 136.6. At 80 mph the boost is half the selected maximum.
 
-**Modeled spin** defaults to 75% estimated spin and 25% original spin when foam compensation is on. Set it to 0% to keep the original spin or 100% to use the estimate alone. The short-game estimate uses 175 times adjusted mph times the sine of the launch angle, with the angle limited to 5–50 degrees and the estimate capped at 12,000 rpm. This is a tunable approximation, not a measured conversion for a particular foam ball.
+**Modeled spin** makes a small correction toward an estimate based on adjusted speed and launch angle. At the default 75% strength, the change is limited to 450 rpm in either direction. At 100% the limit is 600 rpm. Set it to 0% to keep measured spin. The correction applies once before launch.
+
+## Ball flight
+
+Lift and drag vary with airspeed and spin. The coefficients were fitted to the [23 published TrackMan PGA and LPGA club averages](https://carryandspin.com/learn/trackman-pga-tour-averages/) from driver through pitching wedge. The calibration uses ball speed, launch angle and spin, with zero spin-axis tilt, level ground and foam compensation off. Mean absolute differences on those same averages are 2.4 yards of carry, 1.8 yards of peak height and 1.3° of descent angle. Individual shots and foam balls can differ substantially. Manual carry targets use the same flight model to find launch speed.
+
+## Bounce and rollout
+
+The model uses impact speed and angle relative to the local slope. Each surface absorbs a different amount of speed and spin. If the ball is still skidding after its last bounce, friction acts on the slipping contact point until the ball rolls. Fast balls encounter more grass resistance in rough and fairway. Green impact softness is independent of putting pace. The same ground model applies to all balls.
 
 ## Project layout
 

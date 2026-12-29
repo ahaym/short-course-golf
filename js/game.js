@@ -182,7 +182,7 @@ function preset(name){
   wood:[wood,13.5,3400,0,0],
   iron:[Math.min(200,Math.max(155,hole.carry)),18.5,5800,0,0],
   wedge:[hole.carry,32,8500,0,0],
-  check:[hole.carry+2,39,12000,0,0],
+  check:hole.carry>125?[hole.carry+2,35,10000,0,0]:[hole.carry+2,39,12000,0,0],
   low:[hole.carry*.9,22,3400,0,0],
   fade:[hole.carry,31,7900,8,-3]
  }
