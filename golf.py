@@ -83,7 +83,7 @@ async def web(reader, writer):
         writer.close()
 
 
-def normalize(ball):
+def normalize(ball, club=None):
     if not isinstance(ball, dict):
         raise ValueError("Missing ball data")
     shot = {}
@@ -100,6 +100,10 @@ def normalize(ball):
         shot[key] = value
     # Garmin reports left-positive tilt, sometimes wrapped into 0..360.
     shot["axis"] = (180 - shot["axis"]) % 360 - 180
+    # Face angle is optional. A measured zero is a square face.
+    face = club.get("ClubAngleFace") if isinstance(club, dict) else None
+    if type(face) in (int, float) and -90 <= face <= 90:
+        shot["face"] = face
     return shot
 
 
@@ -176,7 +180,7 @@ async def garmin(reader, writer):
                 club = msg.get("ClubData")
             elif kind == "SendShot":
                 try:
-                    shot = normalize(ball)
+                    shot = normalize(ball, club)
                     print("Shot", shot, flush=True)
                     publish(dict(shot=shot))
                 except ValueError as error:

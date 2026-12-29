@@ -34,6 +34,8 @@
 <div id="live">
 <b id="connection" role="status"></b><p id="setup"></p>
 <label>Target · ° from pin (+ right)<input id="target" type="number" min="-90" max="90" value="0" step="any"></label>
+<label class="row">Estimate spin axis with 0° path<input type="checkbox" id="neutralPath" aria-describedby="axisHelp"></label>
+<p id="axisHelp" hidden>Estimates tilt from horizontal and vertical launch angles. Shots starting right curve right, and shots starting left curve left.</p>
 <p id="reading"></p><p id="warning" role="alert" style="color:#ffb696"></p>
 </div></div>
 <div id="ballSetting">

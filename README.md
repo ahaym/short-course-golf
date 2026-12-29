@@ -50,9 +50,17 @@ Greens use expected PGA Tour putts. Turn on **Auto-finish under 20 yd** to finis
 
 Off the green, the game estimates the chance of finishing in two strokes. The chance drops linearly from 0 to 20 yards, from 95% to 65% on fairway, 85% to 50% in rough and 70% to 40% in sand. These are gameplay estimates. A missed save counts as three strokes. For example, a 55% sand save chance adds 2.45 expected strokes. Penalties still require another shot.
 
+## Optional R10 spin-axis estimate
+
+Turn on **Estimate spin axis with 0° path** in the R10 panel to model a centered strike with a straight, level club path. The game keeps the measured horizontal launch and adds your aim target as usual. Only the spin axis changes. The readout shows the original and estimated tilt.
+
+The game estimates face angle by dividing horizontal launch direction by 0.86 before adding your aim target. It estimates dynamic loft by dividing vertical launch by 0.8 and limiting the result to 10–85°. These estimates replace the reported club data in the tilt calculation. A straight start gives zero tilt. Shots that start left curve left and shots that start right curve right, so this model cannot reproduce a push-draw or pull-fade.
+
+The option defaults off, is saved locally and works independently of foam compensation. It does not change manual shots, existing replays or raw Garmin data.
+
 ## Foam balls
 
-Turn on **Foam ball compensation** for R10 shots or manual **Ball speed** entries. It starts off. Your browser remembers the setting and both slider positions when local storage is available. The results show original and adjusted speed and spin. Carry targets, putts, launch angles and spin axis stay unchanged. Replays use the original flight.
+Turn on **Foam ball compensation** for R10 shots or manual **Ball speed** entries. It starts off. Your browser remembers the setting and both slider positions when local storage is available. The results show original and adjusted speed and spin. Foam compensation leaves carry targets, putts, launch angles and spin axis unchanged. Replays use the original flight.
 
 The curve is a starting estimate. Different foam balls can need different corrections. Compare speeds from similar swings with a regular ball and adjust **Maximum boost** until the adjusted value is close. At the default 20% maximum, a 40 mph reading becomes 41.6 mph, 80 becomes 88 and 120 becomes 136.6. At 80 mph the boost is half the selected maximum.
 
@@ -60,7 +68,7 @@ The curve is a starting estimate. Different foam balls can need different correc
 
 ## Ball flight
 
-Lift and drag vary with airspeed and spin. The coefficients were fitted to the [23 published TrackMan PGA and LPGA club averages](https://carryandspin.com/learn/trackman-pga-tour-averages/) from driver through pitching wedge. The calibration uses ball speed, launch angle and spin, with zero spin-axis tilt, level ground and foam compensation off. Mean absolute differences on those same averages are 2.4 yards of carry, 1.8 yards of peak height and 1.3° of descent angle. Individual shots and foam balls can differ substantially. Manual carry targets use the same flight model to find launch speed.
+Lift and drag vary with airspeed and spin. The model was calibrated using [23 published TrackMan PGA and LPGA club averages](https://carryandspin.com/learn/trackman-pga-tour-averages/) and eight Garmin R10 shots at 83–98 mph. Comparisons assume level ground, zero spin-axis tilt and foam compensation off. Mean absolute differences on the tour averages are 2.4 yards of carry, 1.7 yards of peak height and 1.4° of descent angle. On the eight R10 shots, mean absolute carry error is 1.5 yards. These are calibration results against simulator estimates and averages. Individual shots and foam balls can differ substantially. Manual carry targets use the same flight model to find launch speed.
 
 ## Bounce and rollout
 

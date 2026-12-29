@@ -123,6 +123,7 @@ function monitor(){
  el('controls').hidden=live||done||round.waiting
  el('hit').hidden=!done&&(live||round.waiting)
  el('target').disabled=busy||done||round.waiting
+ el('neutralPath').disabled=busy
  el('autoFinish').disabled=el('foam').disabled=el('strength').disabled=el('spinBlend').disabled=busy
  el('connection').textContent=!server?'Reconnecting to server…':!connected?'Waiting for Garmin Golf':busy?'Shot in progress':done?'Hole complete':round.waiting?'Waiting for next player':'Ready for shot'
  el('setup').hidden=connected
@@ -384,6 +385,13 @@ function hitShot(){
  }
 }
 setupFoamControls()
+const neutralPath=el('neutralPath')
+try{neutralPath.checked=localStorage.getItem('golf.neutralPath')==='true'}catch{}
+el('axisHelp').hidden=!neutralPath.checked
+neutralPath.onchange=()=>{
+ el('axisHelp').hidden=!neutralPath.checked
+ try{localStorage.setItem('golf.neutralPath',String(neutralPath.checked))}catch{}
+}
 connectR10({
  onStatus(data){
   if(!data){server=connected=false;monitor();return}
@@ -404,12 +412,14 @@ connectR10({
   if(busy||done||round.open||round.waiting){warn.textContent='Shot ignored. Wait for Ready for shot.';return}
   if(!el('target').checkValidity()){warn.textContent='Shot ignored. Set target between −90° and 90°.';return}
   const {speed,launch,aim,spin,axis}=reading
+  const estimated=neutralPath.checked?neutralPathAxis(aim,launch):null
   warn.textContent=''
   try{
-   playShot({mode:'Ball speed',speed,launch,aim:aim+target(),spin,axis})
+   playShot({mode:'Ball speed',speed,launch,aim:aim+target(),spin,axis:estimated??axis})
    const boost=previous.rawSpeed===undefined?'':' → '+fmt(previous.speed)+' mph adjusted'
    const spinChange=previous.rawSpin===undefined?'':' → '+Math.round(previous.adjustedSpin)+' rpm adjusted'
-   el('reading').textContent='R10 · '+fmt(speed)+' mph'+boost+' · '+fmt(launch)+'° launch · '+fmt(aim)+'° start · '+Math.round(spin)+' rpm'+spinChange+' · '+fmt(axis)+'° axis · '+target()+'° target'
+   const axisChange=estimated===null?'':' → '+fmt(estimated)+'° estimated'
+   el('reading').textContent='R10 · '+fmt(speed)+' mph'+boost+' · '+fmt(launch)+'° launch · '+fmt(aim)+'° start · '+Math.round(spin)+' rpm'+spinChange+' · '+fmt(axis)+'° axis'+axisChange+' · '+target()+'° target'
   }catch(err){warn.textContent=err.message}
  }
 })

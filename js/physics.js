@@ -14,15 +14,16 @@ function createPhysics({ground,normal,lieAt,base},yards){
  }
  // Dynamic pressure times ball area divided by mass, excluding speed squared.
  const aero=.5*1.205*PI*radius**2/.04593
- // Empirical fit to level-ground PGA/LPGA carry, apex and landing angle.
+ // Joint fit to PGA/LPGA flight data and lower-speed R10 carry estimates.
  // Spin ratio is the speed of the ball's surface relative to airspeed.
  function accel(v,w){
-  const speed=v.length(),spinRatio=radius*w.length()/Math.max(speed,.001)
-  // Drag rises as the ball slows through 31 m/s. The separate spin
-  // contribution saturates, keeping drag bounded even near the apex.
-  const spinDrag=(spinRatio/.132)**4
-  const cd=.18+.082*spinDrag/(1+spinDrag)+.24/(1+(speed/31)**6)
-  const cl=.5*(1-exp(-4.1*spinRatio))/(1+.6*spinRatio)
+  const speed=v.length(),rimSpeed=radius*w.length(),spinRatio=rimSpeed/Math.max(speed,.001)
+  // Slower-spinning balls enter the higher-drag regime later in flight.
+  // The transition speed ranges from 25.5 to 31 m/s as surface speed rises.
+  const transition=31-5.5/(1+(rimSpeed/12)**8)
+  const spinDrag=(spinRatio/.111)**4
+  const cd=.18+.104*spinDrag/(1+spinDrag)+.214/(1+(speed/transition)**6)
+  const cl=.51*(1-exp(-4.27*spinRatio))/(1+.6*spinRatio)
   const a=v.clone().multiplyScalar(-aero*speed*cd)
   a.addScaledVector(new V().crossVectors(w,v).normalize(),aero*speed**2*cl)
   a.y-=gravity;return a
@@ -62,7 +63,7 @@ function createPhysics({ground,normal,lieAt,base},yards){
  // m/s². A deep strike loses more rebound and forward speed than a glancing one.
  const turf={
   Green:  {rebound:.18, give:.81, crushSpeed:8.5, spinLoss:.14, grip:.52, drag:.56, grass:0},
-  Fairway:{rebound:.17, give:.72, crushSpeed:11, spinLoss:.43, grip:.45, drag:1.85, grass:.025},
+  Fairway:{rebound:.22, give:.52, crushSpeed:11, spinLoss:.55, grip:.45, drag:1.6, grass:.025},
   Rough:  {rebound:.10, give:.89, crushSpeed:11, spinLoss:.71, grip:.52, drag:3.6, grass:.055},
   Sand:   {rebound:.06, give:.98, crushSpeed:9, spinLoss:.94, grip:.62, drag:5.8, grass:0}
  }

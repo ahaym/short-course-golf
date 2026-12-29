@@ -93,7 +93,7 @@ nav button{padding:9px 11px}
 
 
 #ballSetting {margin-bottom:12px;border-block:1px solid #ffffff26;padding:8px 0}
-#foam, #autoFinish {width:auto;accent-color:var(--gold)}
+#foam, #autoFinish, #neutralPath {width:auto;accent-color:var(--gold)}
 #strength, #spinBlend {padding:0;accent-color:var(--gold)}
 #foamPreview {margin:2px 0 8px;white-space:pre-line}
 
