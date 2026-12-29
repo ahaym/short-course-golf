@@ -114,3 +114,5 @@ nav button{padding:9px 11px}
 #scorecard :is(th,td){padding:6px 4px;border-bottom:1px solid #ffffff26;overflow-wrap:anywhere;max-width:110px}
 #scorecard th,#scorecard tr.current{color:var(--gold)}
 #scorecard tr.current{background:#1b3a32}
+
+#mapCredit:not([hidden]){display:block;margin-top:14px;color:#c1d2c9;font-size:12px}

@@ -14,17 +14,49 @@
   return [de * c - dn * s, de * s + dn * c]
  }
 
+ // [scorecard yards, mapped tee polygon, lateral offset in the original hole frame].
+ // Offsets center the ball where the scorecard distance intersects each tee box.
+ // https://www.golfify.io/courses/skyway-golf-course-at-lincoln-park-west
+ const BLUE_TEES = [
+  [274, 2, 13.8], [104, 7, 5.5], [424, 11, 1.1],
+  [81, 14, 3.9], [363, 19, -21.8], [441, 24, -1],
+  [281, 29, -31.4], [415, 34, -19], [85, 39, 4.5]
+ ]
+
  function buildSkywayHoles() {
-  return HOLE_SPECS.map(spec => {
-   const pick = (list, ids) => ids.map(i => list[i].map(p => enToLocal(p, spec.origin, spec.bearing)))
-   const projAll = list => list.map(poly => poly.map(p => enToLocal(p, spec.origin, spec.bearing)))
+  return HOLE_SPECS.map((spec, i) => {
+   const [yards, teeId, x] = BLUE_TEES[i]
+   // Keep the pin fixed and point the new forward axis at it.
+   const forward = spec.yards - Math.sqrt(yards * yards - x * x)
+   const turn = Math.asin(-x / yards) * 180 / Math.PI
+   const bearing = spec.bearing + turn
+   const offset = enToLocal([x, forward], [0, 0], -spec.bearing)
+   const origin = spec.origin.map((v, j) => v + offset[j])
+   const project = poly => poly.map(p => enToLocal(p, origin, bearing))
+   const pick = (list, ids) => ids.map(id => project(list[id]))
+
+   // Routes and scenery were stored in the original tee's local coordinates.
+   const move = ([right, ahead, ...rest]) =>
+    [...enToLocal([right, ahead], [x, forward], turn), ...rest]
+   const bends = spec.route.slice(1, -1).map(move).filter(([, s]) => s > 0 && s < yards)
+   const route = spec.par === 3 ? [[0, 0], [0, yards]] : [[0, 0], ...bends, [0, yards]]
+   const center = d3.scaleLinear()
+    .domain(route.map(([, s]) => s))
+    .range(route.map(([r]) => r))
+    .clamp(true)
+   const carry = spec.par === 3 ? yards : spec.carry
+   const aim = Number((Math.atan2(center(carry), carry) * 180 / Math.PI).toFixed(1))
    return {
-    ...spec,
+    ...spec, yards, origin, bearing, route, center, carry, aim,
+    mounds: spec.mounds.map(move),
+    trees: spec.trees.map(move),
+    groves: spec.groves.map(move),
     fairways: pick(SKYWAY_MAP.fairways, spec.fIds),
-    tees: pick(SKYWAY_MAP.tees, spec.tIds),
+    tIds: [teeId],
+    tees: [project(SKYWAY_MAP.tees[teeId])],
     greens: pick(SKYWAY_MAP.greens, spec.gIds),
     bunkers: pick(SKYWAY_MAP.bunkers, spec.bIds),
-    water: projAll(SKYWAY_MAP.water),
+    water: SKYWAY_MAP.water.map(project),
    }
   })
  }
@@ -413,7 +445,11 @@
  courses.push({
   id: 'skyway',
   club: 'Skyway Golf Course',
-  name: 'Lincoln Park West · Par 36',
+  name: 'Lincoln Park West · Blue tees',
+  teeColor: 0x2465ff,
+  teeMarkerOffset: 1.6,
+  roundId: 'skyway.blue',
+  attribution: '© OpenStreetMap contributors',
   defaultSky: 'golden',
   far: 3800,
   rough: '#42662c',

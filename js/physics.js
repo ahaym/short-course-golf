@@ -60,10 +60,14 @@ function createPhysics({ground,normal,lieAt,base},yards){
      bounces++;phase='Bounce'
      // Energy loss from turf deformation, then a friction impulse on a solid sphere.
      const green=lie==='Green',sand=lie==='Sand',rough=lie==='Rough'
-     let e=sand?.055:green?.17:rough?.105:.19
+     // A steeper impact sinks farther into a soft green. Keep the existing
+     // response for shallow chips and small hops, preserving backspin as
+     // the turf absorbs more of the incoming speed on full approaches.
+     const softness=green?clamp((-vn-7)/15):0
+     const e=sand?.055:green?.17-.05*softness:rough?.105:.19
      v.addScaledVector(n,-vn)
      let crush=1-exp(vn/12)
-     v.multiplyScalar(1-crush*(sand?.98:green?.64:rough?.79:.59))
+     v.multiplyScalar(1-crush*(sand?.98:green?.64+.16*softness:rough?.79:.59))
      w.multiplyScalar(1-crush*(green?.12:sand?.94:rough?.71:.43))
      let slip=new V().crossVectors(n,w).multiplyScalar(radius).add(v)
      let J=slip.clone().multiplyScalar(-Math.min(2/7,(1+e)*-vn*.39/Math.max(.00001,slip.length())))

@@ -12,7 +12,9 @@ Choose **Players** to start a round with one to four players sharing the same de
 
 **Scorecard** shows completed holes, total strokes and score relative to par for each player. Replaying a hole replaces its score when you finish. Starting partway through a course wraps back to skipped holes. The round ends when everyone has a score on every hole. Completed scores are saved separately for each course in this browser tab until you close it or start a new round.
 
-All courses are fictional. Some use published yardages from real courses.
+[Skyway Golf Course · Lincoln Park West](http://127.0.0.1:8000/#skyway/1) plays nine holes at par 36 over 2,468 yards from the [blue tees](https://www.golfify.io/courses/skyway-golf-course-at-lincoln-park-west). Tee positions are estimated within the mapped boxes using the published yardages. The layout uses map data from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The terrain and Jersey City scenery are illustrative. Choose **Sky · Course default** for golden hour. **Yardages** follows the mapped route. The tee presets and R10 target start on the suggested tee line. Set the target to 0° to aim directly at the pin.
+
+The other courses are fictional. Some use published yardages from real courses.
 
 [Headland Bay · Cliff Course](http://127.0.0.1:8000/#headland/1) plays 18 holes at par 72 over 5,411 yards. The red tees use the shortest distances on [TheGrint’s scorecard](https://thegrint.com/golf-courses/rest-of-world/japan/kawana-hotel-golf-course/fuji), labeled Ladies. Terrain, coastlines and hazards are illustrative. Try the [500-yard 11th](http://127.0.0.1:8000/#headland/11) or the [downhill coastal 15th](http://127.0.0.1:8000/#headland/15). Use **Yardages** to see the fairway bends and straight-line distances from the tee. Manual layups aim toward the fairway. R10 targets remain relative to the pin.
 
@@ -56,13 +58,13 @@ The curve is a starting estimate. Different foam balls can need different correc
 
 ## Project layout
 
-Keep the HTML, CSS, `js/` and `vendor/` together for offline play. No build step is required. Restart the server after adding a new script so it can discover the file.
+Keep the HTML, CSS, `js/` and `vendor/` together for offline play. No build step is required. Reload the page to pick up new scripts.
 
 | File | Responsibility |
 | --- | --- |
 | `index.html`, `golf.css` | Page structure, script order and styling |
 | `js/courses.js`, `js/courses/` | Shared catalog and one file per course |
-| `js/world.js` | Terrain, scenery and lie detection |
+| `js/world.js`, `js/sky.js` | Terrain, scenery, sky presets and lie detection |
 | `js/physics.js`, `js/putting.js` | Ball flight, bounce, roll and expected putts |
 | `js/foam.js` | Speed and spin correction and saved settings |
 | `js/r10.js`, `golf.py` | Browser event feed and local Garmin receiver |

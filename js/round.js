@@ -1,7 +1,7 @@
 // A tab owns one round per course. Only completed holes survive navigation.
 function createRound(course,number,startTurn,selectHole){
  const get=id=>document.getElementById(id),dialog=get('roundDialog')
- const key='golf.round.'+course.id
+ const key='golf.round.'+(course.roundId??course.id)
  let players
  try{players=JSON.parse(sessionStorage.getItem(key))}catch{}
  if(!players)players=[{name:'Player 1',scores:{}}]

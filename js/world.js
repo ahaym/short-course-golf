@@ -215,7 +215,8 @@ function buildWorld(course,hole){
  let flag=new T.PlaneGeometry(1.05,.62,24,2)
  for(let i=0;i<flag.attributes.position.count;i++){let a=flag.attributes.position,x=a.getX(i)+.525;a.setXYZ(i,-x,a.getY(i)-x*.09,.11*sin(x*8))}
  const pennant=mesh(flag,basic(0xffcf00),0,base+2.25,yards)
- for(let x of (yards<=30?[-1.6,1.6]:[-4,4]))mesh(new T.SphereGeometry(.16),new T.MeshLambertMaterial({color:course.teeColor??0xffffff}),x,teeHeight+.14,0)
+ const markerOffset=course.teeMarkerOffset??(yards<=30?1.6:4)
+ for(let x of [-markerOffset,markerOffset])mesh(new T.SphereGeometry(.16),new T.MeshLambertMaterial({color:course.teeColor??0xffffff}),x,teeHeight+.14,0)
  const ball=mesh(new T.SphereGeometry(.029),basic(0xffffff),0,teeHeight+.04,0)
  const cup=mesh(new T.CircleGeometry(.059,48),basic(0x162317),0,base+.006,yards)
  cup.rotation.x=-PI/2

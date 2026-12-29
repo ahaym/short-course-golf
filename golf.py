@@ -7,13 +7,21 @@ from pathlib import Path
 PORT = 2483
 ROOT = Path(__file__).resolve().parent
 # Only serve the game assets. Never resolve a client-supplied filesystem path.
-ASSETS = {
+PAGE_ASSETS = {
     b"/": (ROOT / "index.html", "text/html"),
     b"/golf.css": (ROOT / "golf.css", "text/css"),
 }
-for folder in ("js", "js/courses", "vendor"):
-    for script in (ROOT / folder).glob("*.js"):
-        ASSETS[b"/" + script.relative_to(ROOT).as_posix().encode()] = (script, "text/javascript")
+
+
+def game_assets():
+    assets = PAGE_ASSETS.copy()
+    for folder in ("js", "js/courses", "vendor"):
+        for script in (ROOT / folder).glob("*.js"):
+            assets[b"/" + script.relative_to(ROOT).as_posix().encode()] = (script, "text/javascript")
+    return assets
+
+
+assets = game_assets()
 clients = set()
 phones = set()
 
@@ -43,12 +51,16 @@ def publish(payload):
 
 
 async def web(reader, writer):
+    global assets
     try:
         request = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
         method, target, _ = request.split(b"\r\n", 1)[0].split()
         path = target.partition(b"?")[0] if method == b"GET" else None
-        if path in ASSETS:
-            asset, mime = ASSETS[path]
+        # Pick up new course scripts when the page reloads, keeping the R10 connected.
+        if path == b"/":
+            assets = game_assets()
+        if path in assets:
+            asset, mime = assets[path]
             writer.write(f"HTTP/1.1 200 OK\r\nContent-Type: {mime}; charset=utf-8\r\n"
                          "Cache-Control: no-cache\r\nConnection: close\r\n\r\n".encode())
             writer.write(asset.read_bytes())

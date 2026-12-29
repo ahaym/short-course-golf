@@ -18,6 +18,11 @@ courseSelect.value=course.id
 holeSelect.value=number
 document.getElementById('club').textContent=course.club.toUpperCase()
 document.getElementById('courseName').textContent=course.name
+if(course.attribution){
+ const credit=document.getElementById('mapCredit')
+ credit.textContent=course.attribution
+ credit.hidden=false
+}
 document.getElementById('holeInfo').textContent=holeLabel(number)+' · Par '+par+' · '+yards+' yd'
 document.title=course.club+' · '+course.name+' · '+holeLabel(number)
 function selectHole(id,n){location.hash=id+'/'+n}
@@ -126,6 +131,8 @@ function aim(){
 // Aim manual layups at the fairway, keeping angles relative to the pin.
 function layupAim(carry){
  const dist=flatDist(spot,pin)
+ // The preset already includes the mapped tee bearing on Skyway.
+ if(strokes===0&&hole.aim!=null)return 0
  if(!hole.center||par===3||dist<=carry+30)return 0
  const x=spot.x/M,s=-spot.z/M
  const forward=(yards-s)*carry/dist
