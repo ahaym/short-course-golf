@@ -10,7 +10,10 @@ const number=Number.isInteger(requestedHole)&&course.holes[requestedHole-1]?requ
 const hole=course.holes[number-1],{yards,tee:teeHeight,par=3}=hole
 const holeLabel=i=>'Hole '+String(i).padStart(2,'0')
 for(const c of courses)courseSelect.add(new Option(c.club,c.id))
-course.holes.forEach((h,i)=>holeSelect.add(new Option(holeLabel(i+1),i+1)))
+course.holes.forEach((h,i)=>{
+ const p=h.par??3
+ holeSelect.add(new Option(holeLabel(i+1)+(p!==3?' · Par '+p:'')+' · '+h.yards+' yd',i+1))
+})
 courseSelect.value=course.id
 holeSelect.value=number
 document.getElementById('club').textContent=course.club.toUpperCase()
@@ -24,17 +27,20 @@ courseSelect.onchange=()=>selectHole(courseSelect.value,1)
 holeSelect.onchange=()=>selectHole(course.id,holeSelect.value)
 const round=createRound(course,number,startTurn,selectHole)
 
-const {scene,camera,renderer,view,trees,base,pole,pennant,ball,cup,labels,route,height,ground,normal,lieAt}=buildWorld(course,hole)
+const {scene,camera,renderer,view,trees,base,pole,pennant,ball,cup,labels,route,height,ground,normal,lieAt,sky,longHole}=buildWorld(course,hole)
 const {pin,flatDist,direction,reference,solve,simulate}=createPhysics({ground,normal,lieAt,base},yards)
 const T=THREE
 const chip=yards<=30
 const maxZoom=Math.max(260,yards*3)
 const framing=chip?yards+9:yards
+const teeAimRad=(hole.aim||0)*PI/180
+const teeLook=Math.min(yards*.72,185)
+const overDist=longHole?framing*.96:framing*1.25
 const presets={
- Overview:[yards/2,framing*1.25,chip?.60:.46,.52,40],
- Tee:[yards*.72,yards*.72+11,Math.atan2(teeHeight-base+2,yards*.72),0,29],
+ Overview:[longHole?yards*.45:yards/2,overDist,chip?.60:longHole?.31:.46,longHole?.23:.52,longHole?44:40],
+ Tee:[teeLook*cos(teeAimRad),teeLook+11,Math.atan2(teeHeight-height(teeLook*sin(teeAimRad),teeLook*cos(teeAimRad))+2.4,teeLook),-teeAimRad,longHole?36:29,teeLook*sin(teeAimRad)],
  Green:[yards-1,chip?19:33,.32,.64,44],
- Aerial:[yards/2,framing*1.8,1.48,.24,51]
+ Aerial:[yards/2,framing*1.55,1.48,.20,51]
 }
 let state=presets.Overview.slice(),timer,active='Overview'
 const buttons=d3.select('nav').selectAll('button').data(Object.keys(presets)).join('button').text(d=>d).on('click',(e,d)=>go(d))
@@ -45,6 +51,7 @@ function draw(){
  camera.position.set(x+r*cos(p)*sin(a),y+r*sin(p),r*cos(p)*cos(a)-s)
  camera.position.y=Math.max(camera.position.y,height(camera.position.x,-camera.position.z)+1.7)
  camera.lookAt(x,y,-s)
+ if(sky)sky.dome.position.set(camera.position.x,0,camera.position.z)
  for(let t of trees){
   t.rotation.y=a;t.rotation.x=-Math.max(0,p-.62)*.84
   let v=t.position.clone().sub(camera.position).applyQuaternion(camera.quaternion.clone().invert())
@@ -68,7 +75,22 @@ view.call(d3.zoom().scaleExtent([.0001,10000]).on('zoom',e=>{
  state[1]=clamp(state[1]*last.k/t.k,9,maxZoom);last=t;draw()
 })).on('dblclick.zoom',()=>go('Overview'))
 const el=id=>document.getElementById(id),fmt=x=>x.toFixed(1)
-const defs={carry:['Carry · yd',.5,350],speed:['Ball speed · mph',2,180],launch:['Launch · °',2,65],aim:['Aim · °',-90,90],spin:['Spin · rpm',0,15000],axis:['Spin axis · °',-60,60],pace:['Flat pace · ft',.1,200]}
+const skySelect=el('sky')
+if(sky&&skySelect){
+ skySelect.add(new Option('Sky · Course default','auto'))
+ for(const [id,p] of Object.entries(SKY_PRESETS))skySelect.add(new Option('Sky · '+p.label,id))
+ try{
+  const saved=localStorage.getItem('golf.sky')
+  if(saved&&(saved==='auto'||SKY_PRESETS[saved]))skySelect.value=saved
+ }catch{}
+ sky.apply(skySelect.value,!longHole)
+ skySelect.onchange=()=>{
+  try{localStorage.setItem('golf.sky',skySelect.value)}catch{}
+  sky.apply(skySelect.value,!longHole)
+  draw()
+ }
+}
+const defs={carry:['Carry · yd',.5,350],speed:['Ball speed · mph',2,200],launch:['Launch · °',2,65],aim:['Aim · °',-90,90],spin:['Spin · rpm',0,15000],axis:['Spin axis · °',-60,60],pace:['Flat pace · ft',.1,200]}
 let q={},spot,strokes=0,busy=false,done=false,previous=null,trace=null,clock,aimLine
 const full=a=>[...a.slice(0,5),a[5]??0,a[6]??height(a[5]??0,a[0])+.7]
 function place(p){ball.position.copy(p).divideScalar(M)}
@@ -124,18 +146,33 @@ if(par>3){
 }
 function preset(name){
  const [targetCarry,angle,rpm]=stockShot(flatDist(spot,pin))
+ const defaultAim=strokes===0?(hole.aim||0):0
  const shots=par>3?{
-  wedge:[targetCarry,angle,rpm,0,0],
-  check:[Math.min(targetCarry,155),32,8500,0,0],
-  low:[Math.max(.5,targetCarry*.85),15,2800,0,0],
-  fade:[targetCarry,angle,rpm,8,-3]
+  driver:[Math.max(230,Math.min(265,hole.carry)),11,2400,0,defaultAim],
+  wood:[215,13.5,3400,0,defaultAim],
+  iron:[175,18.5,5800,0,defaultAim],
+  wedge:[targetCarry,angle,rpm,0,defaultAim],
+  check:[Math.min(targetCarry,155),32,8500,0,defaultAim],
+  low:[Math.max(.5,targetCarry*.85),15,2800,0,defaultAim],
+  fade:[targetCarry,angle,rpm,8,defaultAim-3]
  }:chip?{
+  driver:[245,11,2400,0,0],
+  wood:[215,13,3400,0,0],
+  iron:[170,18,5800,0,0],
   wedge:[hole.carry,hole.chipLaunch??35,2600,0,0],
   check:[yards-1,48,4200,0,0],
   low:[yards*.52,20,1400,0,0],
   fade:[hole.carry,36,3000,8,-3]
- }:{wedge:[hole.carry,32,8500,0,0],check:[hole.carry+2,39,12000,0,0],low:[hole.carry*.9,22,3400,0,0],fade:[hole.carry,31,7900,8,-3]}
- const [carry,launch,spin,axis,aim]=shots[name]
+ }:{
+  driver:[Math.max(230,Math.min(265,hole.carry)),11,2400,0,defaultAim],
+  wood:[215,13.5,3400,0,defaultAim],
+  iron:[Math.min(200,Math.max(155,hole.carry)),18.5,5800,0,defaultAim],
+  wedge:[hole.carry,32,8500,0,defaultAim],
+  check:[hole.carry+2,39,12000,0,defaultAim],
+  low:[hole.carry*.9,22,3400,0,defaultAim],
+  fade:[hole.carry,31,7900,8,defaultAim-3]
+ }
+ const [carry,launch,spin,axis,aim]=shots[name]||shots.wedge
  q={mode:'Carry',carry,launch,spin,axis,aim:aim+layupAim(carry),speed:81,pace:10};el('preset').value=name;form()
 }
 function form(){
@@ -157,7 +194,7 @@ function form(){
 }
 el('preset').onchange=e=>{if(e.target.value!=='custom')preset(e.target.value)}
 d3.selectAll('.tabs button').on('click',function(){
- if(this.textContent==='Ball speed'&&q.mode==='Carry'){try{q.speed=Math.min(180,+fmt(solve(spot,q)/.44704))}catch{}}
+ if(this.textContent==='Ball speed'&&q.mode==='Carry'){try{q.speed=Math.min(defs.speed[2],+fmt(solve(spot,q)/.44704))}catch{}}
  if(this.textContent==='Carry'&&q.mode==='Ball speed')q.carry=clamp(+fmt(reference(spot,q,q.speed*.44704)),.5,defs.carry[2])
  q.mode=this.textContent;el('preset').value='custom';form()
 })
@@ -218,7 +255,7 @@ function startTurn(saved){
 }
 function reset(){
  round.reset()
- el('target').value=0
+ el('target').value=hole.aim||0
  el('reading').textContent=el('warning').textContent=''
  document.querySelector("main").scrollTop=0
  clock?.stop();timer?.stop();busy=done=false;previous=null;strokes=0;automatic=null
@@ -226,7 +263,7 @@ function reset(){
  el('phase').textContent=el('message').textContent=el('results').textContent=el('error').textContent=''
  el('last').textContent='SHOT DATA';el('note').textContent='Greens use expected PGA Tour putts. Enable auto-finish to also score shots that stop off the green inside 20 yards using scramble or sand save odds.'
  el('hit').disabled=false;el('replay').disabled=true
- state=full(presets.Overview);active='Overview';score();preset('wedge')
+ state=full(presets.Overview);active='Overview';score();preset(par>=4&&yards>=280?'driver':yards>170?'iron':'wedge')
 }
 function results(r){
  let d=flatDist(r.end,pin)
@@ -364,5 +401,5 @@ el('fields').addEventListener('keydown',e=>{
  if(e.key==='Enter'&&!e.repeat){e.preventDefault();hitShot()}
 })
 el('reset').onclick=reset;el('replay').onclick=()=>animate(previous,true)
-function resize(){let w=innerWidth<=780?innerWidth:innerWidth-326,h=innerWidth<=780?innerHeight*.54:innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(w,h);camera.aspect=w/h;presets.Overview[1]=Math.min(maxZoom,framing*Math.max(1.25,1.29/camera.aspect));if(active==='Overview')state=full(presets.Overview);draw()}
+function resize(){let w=innerWidth<=780?innerWidth:innerWidth-326,h=innerWidth<=780?innerHeight*.54:innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(w,h);camera.aspect=w/h;presets.Overview[1]=longHole?Math.min(maxZoom,overDist*Math.max(1,1.15/camera.aspect)):Math.min(maxZoom,framing*Math.max(1.25,1.29/camera.aspect));if(active==='Overview')state=full(presets.Overview);draw()}
 d3.select(window).on('resize',resize);resize();reset();d3.select('#status').remove()

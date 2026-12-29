@@ -2,9 +2,12 @@
 <link rel="stylesheet" href="golf.css">
 <body><div id="status">Building the course…</div><header><small id="club"></small><h1 id="courseName"></h1><span id="holeInfo"></span></header><button id="range">Yardages</button><footer><nav></nav><aside>Drag to orbit　·　Scroll or pinch to zoom</aside></footer><div id="phase"></div>
 <main>
-<div class="row" style="margin-bottom:12px">
+<div class="row" style="margin-bottom:8px">
 <select id="course" aria-label="Course"></select>
 <select id="hole" aria-label="Hole" style="width:55%"></select>
+</div>
+<div class="row" style="margin-bottom:10px">
+<select id="sky" aria-label="Sky"></select>
 </div>
 <div id="roundBar">
 <div class="row"><strong id="player"></strong><button id="players">Players</button><button id="card">Scorecard</button></div>
@@ -50,7 +53,7 @@
 <div id="odds" aria-hidden="true"></div><div class="row" id="percent"></div>
 <p id="equation"></p><p id="finishInfo"></p></div>
 <div id="shotControls"><fieldset id="controls">
-<select id="preset" aria-label="Shot preset"><option value="custom">Custom shot</option><option value="wedge">Stock wedge</option><option value="check">High spin wedge</option><option value="low">Low runner</option><option value="fade">Soft fade</option></select>
+<select id="preset" aria-label="Shot preset"><option value="custom">Custom shot</option><option value="driver">Driver</option><option value="wood">3-Wood</option><option value="iron">Mid iron</option><option value="wedge">Stock wedge</option><option value="check">High spin wedge</option><option value="low">Low runner</option><option value="fade">Soft fade</option></select>
 <div class="tabs"><button type="button">Carry</button><button type="button">Ball speed</button><button type="button">Putt</button></div>
 <div id="fields"></div><p id="help"></p><p id="error" role="alert"></p></fieldset>
 <button id="hit" type="button">Hit shot</button></div>
@@ -59,10 +62,12 @@
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/three.min.js"></script>
 <script src="js/courses.js"></script>
+<script src="js/sky.js"></script>
 <script src="js/courses/azalea.js"></script>
 <script src="js/courses/tideline.js"></script>
 <script src="js/courses/clover.js"></script>
 <script src="js/courses/headland.js"></script>
+<script src="js/courses/skyway.js"></script>
 <script src="js/world.js"></script>
 <script src="js/physics.js"></script>
 <script src="js/putting.js"></script>
