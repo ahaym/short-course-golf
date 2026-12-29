@@ -1,24 +1,34 @@
 # Short Course Golf
 
-Run `python3 golf.py` with Python 3.9+ and open http://127.0.0.1:8000/ on the same computer. Leave the terminal running while you play. Ctrl+C stops the server. Opening AugustaGolf.html directly still works for manual play.
+Run `python3 golf.py` with Python 3.9+ and open http://127.0.0.1:8000/ on the same computer. Leave the terminal running while you play. Ctrl+C stops the server. Opening index.html directly still works for manual play.
 
 ## Choose a hole
 
-Use the course and hole menus above the score. Switching holes starts a fresh score and reconnects to the receiver. Choose **Next hole** after finishing a hole to advance through the course. You can also bookmark a hole.
+Use the course and hole menus above the score. Switching holes discards unfinished shots. You can also bookmark a hole.
 
-Augusta National plays nine holes at par 27 over 1,055 yards. The game uses [these published yardages](https://www.golfcompendium.com/2021/03/augusta-national-par-3-course.html). Holes 2–9 have illustrative terrain, greens and hazards.
+## Rounds and players
+
+Choose **Players** to start a round with one to four players sharing the same device. Everyone tees off in list order. After each shot, the player farthest from the pin goes next, even if that means playing twice in a row. List order breaks ties. Finished players sit out until the next hole. The game waits 5 seconds between players and 15 seconds between holes. **Pause** freezes the countdown and **Resume** continues it. Select the countdown button to advance immediately. Opening the scorecard or replaying a shot pauses the timer.
+
+**Scorecard** shows completed holes, total strokes and score relative to par for each player. Replaying a hole replaces its score when you finish. Starting partway through a course wraps back to skipped holes. The round ends when everyone has a score on every hole. Completed scores are saved separately for each course in this browser tab until you close it or start a new round.
+
+All courses are fictional. Some use published yardages from real courses.
+
+[Headland Bay · Cliff Course](http://127.0.0.1:8000/#headland/1) plays 18 holes at par 72 over 5,411 yards. The red tees use the shortest distances on [TheGrint’s scorecard](https://thegrint.com/golf-courses/rest-of-world/japan/kawana-hotel-golf-course/fuji), labeled Ladies. Terrain, coastlines and hazards are illustrative. Try the [500-yard 11th](http://127.0.0.1:8000/#headland/11) or the [downhill coastal 15th](http://127.0.0.1:8000/#headland/15). Use **Yardages** to see the fairway bends and straight-line distances from the tee. Manual layups aim toward the fairway. R10 targets remain relative to the pin.
+
+Azalea Pines plays nine holes at par 27 over 1,055 yards. The game uses [these published yardages](https://www.golfcompendium.com/2021/03/augusta-national-par-3-course.html). Holes 2–9 have illustrative terrain, greens and hazards.
 
 | Course | Hole | Design |
 | --- | --- | --- |
-| Augusta National | [01 · 115 yd](http://127.0.0.1:8000/#augusta/1) | Original downhill approach |
-| Augusta National | [02 · 100 yd](http://127.0.0.1:8000/#augusta/2) | Uphill approach with two greenside bunkers |
-| Augusta National | [03 · 105 yd](http://127.0.0.1:8000/#augusta/3) | Downhill with DeSoto Springs Pond behind the green |
-| Augusta National | [04 · 70 yd](http://127.0.0.1:8000/#augusta/4) | Peninsula green sloping toward water on the right |
-| Augusta National | [05 · 155 yd](http://127.0.0.1:8000/#augusta/5) | Diagonal carry with room to miss left |
-| Augusta National | [06 · 140 yd](http://127.0.0.1:8000/#augusta/6) | Shoreline approach with sand right and long |
-| Augusta National | [07 · 115 yd](http://127.0.0.1:8000/#augusta/7) | Uphill through the pines between two bunkers |
-| Augusta National | [08 · 120 yd](http://127.0.0.1:8000/#augusta/8) | Elevated tee over Ike’s Pond to a shallow green |
-| Augusta National | [09 · 135 yd](http://127.0.0.1:8000/#augusta/9) | Return over Ike’s Pond to a steep back-to-front green |
+| Azalea Pines | [01 · 115 yd](http://127.0.0.1:8000/#azalea/1) | Original downhill approach |
+| Azalea Pines | [02 · 100 yd](http://127.0.0.1:8000/#azalea/2) | Uphill approach with two greenside bunkers |
+| Azalea Pines | [03 · 105 yd](http://127.0.0.1:8000/#azalea/3) | Downhill with the pond behind the green |
+| Azalea Pines | [04 · 70 yd](http://127.0.0.1:8000/#azalea/4) | Peninsula green sloping toward water on the right |
+| Azalea Pines | [05 · 155 yd](http://127.0.0.1:8000/#azalea/5) | Diagonal carry with room to miss left |
+| Azalea Pines | [06 · 140 yd](http://127.0.0.1:8000/#azalea/6) | Shoreline approach with sand right and long |
+| Azalea Pines | [07 · 115 yd](http://127.0.0.1:8000/#azalea/7) | Uphill through the pines between two bunkers |
+| Azalea Pines | [08 · 120 yd](http://127.0.0.1:8000/#azalea/8) | Elevated tee over the lake to a shallow green |
+| Azalea Pines | [09 · 135 yd](http://127.0.0.1:8000/#azalea/9) | Return over the lake to a steep back-to-front green |
 | Tideline | [01 · 138 yd](http://127.0.0.1:8000/#tideline/1) | Fictional coastal hole with a forced carry and a bailout left |
 | Clover Hollow | [01 · 12 yd](http://127.0.0.1:8000/#clover/1) | Open apron for a bump and run |
 | Clover Hollow | [02 · 23 yd](http://127.0.0.1:8000/#clover/2) | Uphill chip over sand with room to run up the left |
@@ -50,22 +60,23 @@ Keep the HTML, CSS, `js/` and `vendor/` together for offline play. No build step
 
 | File | Responsibility |
 | --- | --- |
-| `AugustaGolf.html`, `golf.css` | Page structure, script order and styling |
-| `js/courses.js` | Course and hole definitions |
+| `index.html`, `golf.css` | Page structure, script order and styling |
+| `js/courses.js`, `js/courses/` | Shared catalog and one file per course |
 | `js/world.js` | Terrain, scenery and lie detection |
 | `js/physics.js`, `js/putting.js` | Ball flight, bounce, roll and expected putts |
 | `js/foam.js` | Speed and spin correction and saved settings |
 | `js/r10.js`, `golf.py` | Browser event feed and local Garmin receiver |
+| `js/round.js` | Players, scorecard, turn order and countdown |
 | `js/game.js` | Gameplay, camera, scoring and replay |
 | `vendor/` | Local copies of Three.js and D3 |
 
-## Add a par 3
+## Add a hole or course
 
-Find `const courses` in `js/courses.js`. Copy a hole into a course’s `holes` array or copy the Tideline entry with a unique URL-safe `id`, `club` and `name`. Array order sets hole numbers. The catalog drives menus, camera presets, yardage markers, the pin, terrain and manual shot presets.
+Copy a hole into a course’s `holes` array in `js/courses/`. For a new course, copy `js/courses/tideline.js`, give it a unique URL-safe `id`, `club` and `name`, and include its script alongside the other courses in `index.html`. Script order sets menu order. Array order sets hole numbers. The catalog drives menus, camera presets, yardage markers, the pin, terrain and manual shot presets.
 
-- Use yards for `yards` (tee to pin), `tee` and `green` (heights above water), and `carry` (stock level-ground shot). The terrain is designed for short holes with boundaries 85 yards either side and 185 yards forward. Leave room behind the pin.
+- Use yards for `yards` (tee to pin), `tee` and `green` (heights above water), and `carry` (stock level-ground shot). Set `par` to 4 or 5 for multi-shot holes. It defaults to 3. Boundaries extend 85 yards either side and at least 30 yards past the pin.
 - Set `slope` to [rightward grade, forward grade]. A value of 0.01 rises one percent.
-- Each turf or hazard shape is a closed curve through [right, forward] points. The tee is [0, 0] and the pin is [0, yards]. Keep the playing green within 16 yards of the pin for automatic putting. Use the second Augusta hole as a template. Only the original hole needs aerial coordinate conversion.
+- Each turf or hazard shape is a closed curve through [right, forward] points. The tee is [0, 0] and the pin is [0, yards]. Headland Bay also defines a centerline and terrain profile through stations in `js/courses/headland.js`. Keep the playing green within 16 yards of the pin for automatic putting. Use the second Azalea Pines hole as a template. Only the original hole needs aerial coordinate conversion.
 - Each optional grove uses [right, forward, tree count]. Course colors and forest settings are optional.
 
 ## Connect your Approach R10

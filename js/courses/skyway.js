@@ -419,7 +419,7 @@
   rough: '#42662c',
   fairway: '#73a03d',
   fairwayEdge: '#4e7729',
-  teeColor: '#84b04a',
+  teeTurf: '#84b04a',
   greenColor: '#98c255',
   greenEdge: '#5b8430',
   bunkerColor: '#fbf6e8',

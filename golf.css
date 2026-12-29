@@ -96,3 +96,21 @@ nav button{padding:9px 11px}
 #foam, #autoFinish {width:auto;accent-color:var(--gold)}
 #strength, #spinBlend {padding:0;accent-color:var(--gold)}
 #foamPreview {margin:2px 0 8px;white-space:pre-line}
+
+#roundBar{background:#173d32;border-radius:12px;margin-bottom:12px;padding:8px 12px 12px}
+#player{flex:1;overflow-wrap:anywhere;color:var(--gold)}
+#roundBar button{padding:6px 8px}
+#total,#roundEnd{font-size:13px;font-variant-numeric:tabular-nums;margin-top:3px}
+#advance{margin-top:10px}
+#advance[hidden]{display:none}
+#next{flex:1;background:var(--gold);color:#14291d;overflow-wrap:anywhere}
+#roundEnd{color:var(--gold);font-weight:bold}
+#roundDialog{background:#0c2922;color:inherit;width:min(94vw,540px);border:1px solid #ffffff40;border-radius:16px;padding:18px}
+#roundDialog::backdrop{background:#031912ad}
+#roundDialog button{margin:4px 0;border:1px solid #ffffff30}
+#roster label{display:block;margin:10px 0}
+#names .row{margin:6px 0}
+#scorecard{width:100%;font-size:13px;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#scorecard :is(th,td){padding:6px 4px;border-bottom:1px solid #ffffff26;overflow-wrap:anywhere;max-width:110px}
+#scorecard th,#scorecard tr.current{color:var(--gold)}
+#scorecard tr.current{background:#1b3a32}
