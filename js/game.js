@@ -1,0 +1,306 @@
+// Classic scripts keep manual play available over file://.
+const {sin,cos,exp,hypot,PI}=Math
+const M=.9144, radius=.02135, V=THREE.Vector3
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
+const courseSelect=document.getElementById('course'),holeSelect=document.getElementById('hole')
+const [slug,index]=location.hash.slice(1).split('/')
+const course=courses.find(c=>c.id===slug)||courses[0]
+const requestedHole=Number(index)
+const number=Number.isInteger(requestedHole)&&course.holes[requestedHole-1]?requestedHole:1
+const hole=course.holes[number-1],{yards,tee:teeHeight}=hole
+const holeLabel=i=>'Hole '+String(i).padStart(2,'0')
+for(const c of courses)courseSelect.add(new Option(c.club,c.id))
+course.holes.forEach((h,i)=>holeSelect.add(new Option(holeLabel(i+1),i+1)))
+courseSelect.value=course.id
+holeSelect.value=number
+document.getElementById('club').textContent=course.club.toUpperCase()
+document.getElementById('courseName').textContent=course.name
+document.getElementById('holeInfo').textContent=holeLabel(number)+'　 /　 '+yards+' yards'
+document.title=course.club+' · '+course.name+' · '+holeLabel(number)
+function selectHole(id,n){location.hash=id+'/'+n}
+// Reload to release the previous WebGL scene and all its textures.
+addEventListener('hashchange',()=>location.reload())
+courseSelect.onchange=()=>selectHole(courseSelect.value,1)
+holeSelect.onchange=()=>selectHole(course.id,holeSelect.value)
+document.getElementById('next').onclick=()=>selectHole(course.id,number+1)
+
+const {scene,camera,renderer,view,trees,base,pole,pennant,ball,cup,labels,route,height,ground,normal,lieAt}=buildWorld(course,hole)
+const {pin,flatDist,direction,reference,solve,simulate}=createPhysics({ground,normal,lieAt,base},yards)
+const T=THREE
+const chip=yards<=30
+const framing=chip?yards+9:yards
+const presets={
+ Overview:[yards/2,framing*1.25,chip?.60:.46,.52,40],
+ Tee:[yards*.72,yards*.72+11,Math.atan2(teeHeight-base+2,yards*.72),0,29],
+ Green:[yards-1,chip?19:33,.32,.64,44],
+ Aerial:[yards/2,framing*1.8,1.48,.24,51]
+}
+let state=presets.Overview.slice(),timer,active='Overview'
+const buttons=d3.select('nav').selectAll('button').data(Object.keys(presets)).join('button').text(d=>d).on('click',(e,d)=>go(d))
+function draw(){
+ let [s,r,p,a,f,x=0,cy]=state
+ camera.fov=f;camera.updateProjectionMatrix()
+ let y=cy??height(x,s)+.7
+ camera.position.set(x+r*cos(p)*sin(a),y+r*sin(p),r*cos(p)*cos(a)-s)
+ camera.position.y=Math.max(camera.position.y,height(camera.position.x,-camera.position.z)+1.7)
+ camera.lookAt(x,y,-s)
+ for(let t of trees){
+  t.rotation.y=a;t.rotation.x=-Math.max(0,p-.62)*.84
+  let v=t.position.clone().sub(camera.position).applyQuaternion(camera.quaternion.clone().invert())
+  t.visible=!(v.z<0&&v.z>-r*.82&&Math.abs(v.x)<t.scale.x*.55+2&&Math.abs(v.y)<t.scale.y*.55)
+ }
+ for(let l of labels){let k=l.position.distanceTo(camera.position)*Math.tan(f*PI/360)*.072;l.scale.set(k*2.67,k,1)}
+ buttons.classed('active',d=>d===active)
+ pole.scale.x=pole.scale.z=clamp(camera.position.distanceTo(cup.position)/25,1,3);ball.scale.setScalar(Math.max(.82,camera.position.distanceTo(ball.position)*Math.tan(f*PI/360)*.31));renderer.render(scene,camera)
+}
+function go(d){
+ if(busy)return;timer?.stop();active=d
+ const interp=d3.interpolateArray(state,full(presets[d]))
+ timer=d3.timer(ms=>{state=interp(d3.easeCubicInOut(Math.min(ms/720,1))).slice();draw();if(ms>=720)timer.stop()})
+}
+d3.select('#range').on('click',function(){route.visible=!route.visible;labels.forEach(l=>l.visible=route.visible);d3.select(this).classed('active',route.visible);draw()})
+let last=d3.zoomIdentity
+view.call(d3.zoom().scaleExtent([.0001,10000]).on('zoom',e=>{
+ if(busy)return;timer?.stop();active=''
+ let t=e.transform
+ if(t.k===last.k){state[3]-=(t.x-last.x)*.006;state[2]=clamp(state[2]+(t.y-last.y)*.005,.035,1.55)}
+ state[1]=clamp(state[1]*last.k/t.k,9,260);last=t;draw()
+})).on('dblclick.zoom',()=>go('Overview'))
+const el=id=>document.getElementById(id),fmt=x=>x.toFixed(1)
+const defs={carry:['Carry · yd',.5,200],speed:['Ball speed · mph',2,180],launch:['Launch · °',2,65],aim:['Aim · °',-90,90],spin:['Spin · rpm',0,15000],axis:['Spin axis · °',-60,60],pace:['Flat pace · ft',.1,200]}
+let q={},spot,strokes=0,busy=false,done=false,previous=null,trace=null,clock,aimLine
+const full=a=>[...a.slice(0,5),a[5]??0,a[6]??height(a[5]??0,a[0])+.7]
+function place(p){ball.position.copy(p).divideScalar(M)}
+function line(points,color,dash=false){
+ let mat=dash?new T.LineDashedMaterial({color,dashSize:.28,gapSize:.16}):new T.LineBasicMaterial({color})
+ let obj=new T.Line(new T.BufferGeometry().setFromPoints(points),mat)
+ if(dash)obj.computeLineDistances()
+ scene.add(obj);return obj
+}
+function remove(o){if(o){scene.remove(o);o.geometry.dispose();o.material.dispose()}}
+let live=false,connected=false,server=false
+function monitor(){
+ el('live').hidden=!live
+ el('toggle').textContent=live?'Use manual':'Use R10'
+ courseSelect.disabled=holeSelect.disabled=el('toggle').disabled=busy
+ el('next').hidden=busy||!done||number===course.holes.length
+ el('controls').hidden=live||done
+ el('hit').hidden=live&&!done
+ el('target').disabled=busy||done
+ el('autoFinish').disabled=el('foam').disabled=el('strength').disabled=el('spinBlend').disabled=busy
+ el('connection').textContent=!server?'Reconnecting to server…':!connected?'Waiting for Garmin Golf':busy?'Shot in progress':done?'Hole complete':'Ready for shot'
+ el('setup').hidden=connected
+}
+function target(){return el('target').valueAsNumber||0}
+function aim(){
+ remove(aimLine);aimLine=null
+ if(!done&&!busy){
+ let d=direction(spot,live?target():q.aim),len=Math.min(flatDist(spot,pin)*1.15,!live&&q.mode==='Putt'?12:24)
+ aimLine=line(d3.range(61).map(i=>{let p=spot.clone().addScaledVector(d,i*len*M/60);p.y=ground(p.x,p.z)+.07;return p.divideScalar(M)}),0xffe089,true)
+ }
+ draw()
+}
+function preset(name){
+ const shots=chip?{
+  wedge:[hole.carry,hole.chipLaunch??35,2600,0,0],
+  check:[yards-1,48,4200,0,0],
+  low:[yards*.52,20,1400,0,0],
+  fade:[hole.carry,36,3000,8,-3]
+ }:{wedge:[hole.carry,32,8500,0,0],check:[hole.carry+2,39,12000,0,0],low:[hole.carry*.9,22,3400,0,0],fade:[hole.carry,31,7900,8,-3]}
+ const [carry,launch,spin,axis,aim]=shots[name]
+ q={mode:'Carry',carry,launch,spin,axis,aim,speed:81,pace:10};el('preset').value=name;form()
+}
+function form(){
+ let putt=q.mode==='Putt'
+ d3.selectAll('.tabs button').classed('selected',function(){return this.textContent===q.mode})
+ let keys=putt?['pace','aim']:[q.mode==='Carry'?'carry':'speed','launch','spin','axis','aim']
+ const fields=d3.select('#fields').selectAll('label').data(keys,d=>d).join('label').text(d=>defs[d][0])
+ fields.append('input').attr('type','number').attr('name',d=>d).attr('min',d=>defs[d][1]).attr('max',d=>defs[d][2]).attr('step','any').attr('required',true).property('value',d=>q[d]).on('input',function(e,k){
+  if(this.validity.valid){q[k]=this.valueAsNumber;el('preset').value='custom';el('error').textContent='';if(k==='aim')aim()}
+ })
+ let n=normal(spot),d=direction(spot,0),rise=(base*M-ground(spot.x,spot.z))*39.37
+ let tilt=100*(-d.z*n.x+d.x*n.z)
+ let readGreen=(Math.abs(rise)<.1?'Level':Math.abs(rise).toFixed(1)+' in '+(rise>0?'uphill':'downhill'))+' · '+(Math.abs(tilt)<.05?'straight':Math.abs(tilt).toFixed(1)+'% breaks '+(tilt>0?'right':'left'))
+ el('help').textContent=putt?readGreen+'. '+'Pace is distance on a flat green. Aim relative to the cup. Positive angles go right.':(q.mode==='Carry'?'Level carry sets ball speed. ':'Speed sets carry. ')+'Positive aim and axis go right.'
+ pole.visible=pennant.visible=(live||!putt||done)
+ monitor()
+ el('hit').textContent=done?'Play again':putt?'Putt':'Hit shot'
+ el('controls').disabled=done;aim()
+}
+el('preset').onchange=e=>{if(e.target.value!=='custom')preset(e.target.value)}
+d3.selectAll('.tabs button').on('click',function(){
+ if(this.textContent==='Ball speed'&&q.mode==='Carry'){try{q.speed=Math.min(180,+fmt(solve(spot,q)/.44704))}catch{}}
+ if(this.textContent==='Carry'&&q.mode==='Ball speed')q.carry=clamp(+fmt(reference(spot,q,q.speed*.44704)),.5,200)
+ q.mode=this.textContent;el('preset').value='custom';form()
+})
+let automatic=null
+const autoFinish=el('autoFinish')
+try{autoFinish.checked=localStorage.getItem('golf.autoFinish')==='true'}catch{}
+autoFinish.onchange=()=>{
+ try{localStorage.setItem('golf.autoFinish',String(autoFinish.checked))}catch{}
+ // Allow a player to opt in after seeing where a shot stopped.
+ if(!autoFinish.checked||busy||done||!previous||previous.penalty)return
+ automatic=expectedFinish(lieAt(spot),flatDist(spot,pin),true)
+ if(automatic){
+  done=true
+  score();form()
+  document.querySelector('main').scrollTop=0
+ }
+}
+function score(){
+ el('controls').hidden=done
+ el('putts').hidden=!automatic
+ if(automatic){
+  const {expected,feet,odds,lie,dist}=automatic,total=strokes+expected,delta=total-3
+  const putting=feet!==undefined
+  el('score').textContent='HOLE COMPLETE  ·  PAR 3'
+  el('distance').textContent=total.toFixed(2)+' strokes'
+  el('finishTitle').textContent=putting?'PGA TOUR · AUTO PUTT':lie==='Sand'?'AUTO FINISH · SAND SAVE':'AUTO FINISH · SCRAMBLE'
+  el('expected').textContent=expected.toFixed(2)+(putting?' putts':' strokes')
+  el('leave').textContent=putting?'from '+fmt(feet)+' ft':lie+' · '+fmt(dist)+' yd'
+  el('finishInfo').textContent=putting?'Interpolated from 2003–2012 PGA Tour putting percentages.':'Estimated from lie and distance. A save adds two strokes and a miss adds three. Your score uses the weighted average.'
+  const colors=['#ffdf80','#85cdb3','#ff967d']
+  d3.select('#odds').selectAll('i').data(odds).join('i').style('width',d=>d*100+'%').style('background',(_,i)=>colors[i])
+  const labels=putting?['1 putt','2 putts','3 putts']:['Save','Miss']
+  d3.select('#percent').selectAll('span').data(odds).join('span').style('color',(_,i)=>colors[i]).text((d,i)=>labels[i]+' · '+fmt(100*d)+'%')
+  el('equation').textContent=strokes+' + '+expected.toFixed(2)+' = '+total.toFixed(2)+' strokes · '+(Math.abs(delta)<.005?'Even par':Math.abs(delta).toFixed(2)+(delta<0?' under':' over')+' par')
+  return
+ }
+
+ let dist=flatDist(spot,pin),lie=strokes?lieAt(spot):'Tee'
+ el('score').textContent=done?'HOLED IN '+strokes:'SHOT '+(strokes+1)+'  ·  '+lie.toUpperCase()
+ el('distance').textContent=done?(['','Hole in one!','Birdie','Par','Bogey','Double bogey'][strokes]||'+'+(strokes-3)+' over par'):(dist<15?fmt(dist*3)+' ft':fmt(dist)+' yd')+' to pin'
+}
+function reset(){
+ el('target').value=0
+ el('reading').textContent=el('warning').textContent=''
+ document.querySelector("main").scrollTop=0
+ clock?.stop();timer?.stop();busy=done=false;previous=null;strokes=0;automatic=null
+ ball.visible=true;spot=new V(0,teeHeight*M+radius,0);place(spot);remove(trace);trace=null
+ el('phase').textContent=el('message').textContent=el('results').textContent=el('error').textContent=''
+ el('last').textContent='SHOT DATA';el('note').textContent='Greens use expected PGA Tour putts. Enable auto-finish to also score shots that stop off the green inside 20 yards using scramble or sand save odds.'
+ el('hit').disabled=false;el('replay').disabled=true
+ state=full(presets.Overview);active='Overview';score();preset('wedge')
+}
+function results(r){
+ let d=flatDist(r.end,pin)
+ el('last').textContent='LAST SHOT'
+ el('message').textContent=r.penalty?r.penalty+' · +1 penalty':r.holed?'In the cup!':lieAt(r.end)+' · '+fmt(d*3)+' ft away'
+ let stats=r.putt?[['Putt',fmt(r.total*3)+' ft'],['Speed',fmt(r.speed)+' mph'],['Left',fmt(d*3)+' ft']]:
+ [['Carry',fmt(r.carry)+' yd'],['Total',fmt(r.total)+' yd'],['Net run',(r.run>.05?'+':'')+fmt(r.run)+' yd'],[r.rawSpeed===undefined?'Ball speed':'Adjusted',fmt(r.speed)+' mph'],['Apex',fmt(r.apex)+' yd'],['Back roll',fmt(Math.max(0,r.back))+' yd']]
+ if(r.rawSpeed!==undefined){
+  stats.splice(3,0,['Original speed',fmt(r.rawSpeed)+' mph'])
+  stats.push(['Original spin',Math.round(r.rawSpin)+' rpm'],['Adjusted spin',Math.round(r.adjustedSpin)+' rpm'])
+ }
+ d3.select('#results').selectAll('div').data(stats).join('div').text(d=>d[0]).append('b').text(d=>d[1])
+ el('note').textContent=r.penalty?'Replay from the same spot with one penalty stroke.':r.putt?'Pace includes the effects of slope and rolling resistance.':'Net run is signed travel along the launch line after landing. Back roll measures retreat from the farthest point.'
+}
+function finish(r,replay){
+ busy=false;el('phase').textContent=''
+ if(!replay){
+  strokes+=r.penalty?2:1
+  if(!r.penalty){spot=r.end.clone();el('target').value=0}
+  let dist=flatDist(spot,pin)
+  automatic=r.penalty||r.holed?null:expectedFinish(lieAt(spot),dist,autoFinish.checked)
+  done=r.holed||!!automatic
+  if(!r.penalty&&!done){
+   q={mode:'Carry',pace:Math.max(.1,+fmt(dist*3)),aim:0,carry:clamp(+fmt(dist*.87),.5,200),launch:40,spin:4500,axis:0,speed:32}
+   el('preset').value='custom'
+  }
+ }
+ el('replay').disabled=el('hit').disabled=false;score();results(r);place(spot);ball.visible=!r.holed
+ if(r.penalty)state=full(presets.Overview)
+ else {
+ let d=direction(spot,0),dist=flatDist(spot,pin),mid=spot.clone().lerp(pin,.5).divideScalar(M)
+ state=full([-mid.z,Math.max(3.5,dist*1.6+2),.53,done?.3:Math.atan2(-d.x,-d.z),44,mid.x])
+ }
+ form()
+ if(done)document.querySelector("main").scrollTop=0
+}
+function animate(r,replay=false){
+ el('phase').textContent=r.putt?'Putting…':'Launching…';ball.visible=true;busy=true;pole.visible=pennant.visible=!r.putt;timer?.stop();active='';el('controls').disabled=el('hit').disabled=el('replay').disabled=true
+ monitor()
+ if(aimLine)aimLine.visible=false
+ remove(trace);let frames=r.frames,origin=frames[0].p,d=r.end.clone().sub(origin).setY(0).normalize()
+ trace=line(frames.map(f=>f.p.clone().divideScalar(M).add(new V(0,.035,0))),0xffe16c)
+ const angle=Math.atan2(-d.x,-d.z),at=d3.bisector(f=>f.time).right
+ clock=d3.timer(ms=>{
+ let t=Math.min(r.time,ms*.00135),i=Math.max(0,at(frames,t)-1),f=frames[i],next=frames[i+1]||f
+ let p=f.p.clone().lerp(next.p,(t-f.time)/Math.max(.00001,next.time-f.time));place(p)
+ trace.geometry.setDrawRange(0,i+1)
+ let rem=flatDist(p,r.end),cam=clamp(rem*.42+5,r.putt?3:7,25)
+ state=[-p.z/M,cam,.28+.38*exp(-rem/10),angle+.24,47,p.x/M,p.y/M+.35]
+ el('phase').textContent=f.phase+' · '+fmt(flatDist(p,origin)*(r.putt?3:1))+(r.putt?' ft':' yd')
+ draw()
+ if(ms*.00135>=r.time+.5){clock.stop();finish(r,replay)}
+ })
+}
+// Launch locally even inside a preview that disallows HTML form submission.
+function playShot(input){
+ const adjusted=el('foam').checked && input.mode==='Ball speed'
+ const launch=adjusted?compensateFoam(input,el('strength').valueAsNumber,el('spinBlend').valueAsNumber):input
+ const shot=simulate(spot,launch)
+ if(adjusted){
+  shot.rawSpeed=input.speed
+  shot.rawSpin=input.spin
+  shot.adjustedSpin=launch.spin
+ }
+ previous=shot
+ animate(shot)
+}
+function hitShot(){
+ if(busy)return
+ if(done)return reset()
+ el('error').textContent=''
+ for(const field of el('fields').querySelectorAll('input')){
+  if(!field.checkValidity()){
+   const [name,min,max]=defs[field.name]
+   el('error').textContent=name+' must be between '+min+' and '+max+'.'
+   field.focus()
+   return
+  }
+  q[field.name]=field.valueAsNumber
+ }
+ try{
+  playShot(q)
+ }catch(err){
+  clock?.stop();busy=false
+  el('controls').disabled=el('hit').disabled=false
+  el('phase').textContent=''
+  el('error').textContent=err.message||'Unable to start the shot.'
+ }
+}
+setupFoamControls()
+connectR10({
+ onStatus(data){
+  if(!data){server=connected=false;monitor();return}
+   if(el('monitor').hidden){el('monitor').hidden=false;live=true;form()}
+   server=true;connected=data.connected
+   el('setup').textContent='Garmin Golf → E6 Connect → Play on PC · Host '+data.host+' · Port '+data.port
+  monitor()
+ },
+ onError(message){if(live)el('warning').textContent=message},
+ onShot(reading){
+  if(!live)return
+  const warn=el('warning')
+  if(busy||done){warn.textContent='Shot ignored. Wait for Ready for shot.';return}
+  if(!el('target').checkValidity()){warn.textContent='Shot ignored. Set target between −90° and 90°.';return}
+  const {speed,launch,aim,spin,axis}=reading
+  warn.textContent=''
+  try{
+   playShot({mode:'Ball speed',speed,launch,aim:aim+target(),spin,axis})
+   const boost=previous.rawSpeed===undefined?'':' → '+fmt(previous.speed)+' mph adjusted'
+   const spinChange=previous.rawSpin===undefined?'':' → '+Math.round(previous.adjustedSpin)+' rpm adjusted'
+   el('reading').textContent='R10 · '+fmt(speed)+' mph'+boost+' · '+fmt(launch)+'° launch · '+fmt(aim)+'° start · '+Math.round(spin)+' rpm'+spinChange+' · '+fmt(axis)+'° axis · '+target()+'° target'
+  }catch(err){warn.textContent=err.message}
+ }
+})
+el('toggle').onclick=()=>{live=!live;form()}
+el('target').oninput=aim
+el('hit').addEventListener('click',hitShot)
+el('fields').addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&!e.repeat){e.preventDefault();hitShot()}
+})
+el('reset').onclick=reset;el('replay').onclick=()=>animate(previous,true)
+function resize(){let w=innerWidth<=780?innerWidth:innerWidth-326,h=innerWidth<=780?innerHeight*.54:innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(w,h);camera.aspect=w/h;presets.Overview[1]=Math.min(260,framing*Math.max(1.25,1.29/camera.aspect));if(active==='Overview')state=full(presets.Overview);draw()}
+d3.select(window).on('resize',resize);resize();reset();d3.select('#status').remove()

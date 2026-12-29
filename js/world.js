@@ -1,0 +1,171 @@
+// Build one hole. Keep textures, terrain masks and scene construction local.
+function buildWorld(course,hole){
+ const {yards,tee:teeHeight,green:greenHeight,slope}=hole
+ const T=THREE, scene=new T.Scene(), camera=new T.PerspectiveCamera(40,1,.06,650)
+ let renderer
+ try{renderer=new T.WebGLRenderer({antialias:true})}catch(e){d3.select('#status').text('Enable WebGL in your browser to view the course.');throw e}
+ const view=d3.select(document.body).append(()=>renderer.domElement)
+ const rand=d3.randomLcg(.385), R=(a,b)=>a+(b-a)*rand()
+ const size=3072,scale=size/320
+ function canvas(w,h=w){let el=document.createElement('canvas');el.width=w;el.height=h;return el.getContext('2d',{willReadFrequently:true})}
+ const c=canvas(size)
+ c.translate(160*scale,220*scale);c.scale(scale,-scale)
+ c.fillStyle=course.rough||'#59813b';c.fillRect(-160,-100,320,320)
+ // Draw the same paths twice so turf colors never determine the lie.
+ // Red marks sand, green distinguishes fairway and putting surface, blue marks water.
+ const surfaces={
+  fairway:[course.fairway||'#83a943','#608831',5,'#007800'],
+  tee:['#9bbc55','#6e973c',2,'#007800'],
+  surround:['#749537',null,0,'#000000'],
+  green:['#afc962','#759939',3,'#00ff00'],
+  bunker:['#fff8e5','#53662e',.85,'#ff0000'],
+  water:['#245169','#52672e',1,'#0000ff']
+ }
+ const outline=d3.line().curve(d3.curveCatmullRomClosed.alpha(.5)).context(c)
+ function paint(maskPass){
+  function patches(shapes,[color,edge,width,code]){
+   for(const shape of shapes||[]){
+    c.beginPath();outline(shape)
+    if(edge){c.strokeStyle=maskPass?'#000000':edge;c.lineWidth=width;c.stroke()}
+    c.fillStyle=maskPass?code:color;c.fill()
+   }
+  }
+  patches(hole.fairways,surfaces.fairway)
+  const r=yards<=30?2:6
+  patches(hole.tees||[[[-r,-r],[r,-r],[r,r],[-r,r]]],surfaces.tee)
+  patches(hole.surrounds,surfaces.surround)
+  patches(hole.greens,surfaces.green)
+  patches(hole.bunkers,surfaces.bunker)
+  patches(hole.water,surfaces.water)
+ }
+ paint(false)
+ const pix=c.getImageData(0,0,size,size),data=pix.data
+ c.fillStyle='#000';c.fillRect(-160,-100,320,320)
+ paint(true)
+ const mask=c.getImageData(0,0,size,size)
+ function blurred(radius){
+  const a=canvas(size);a.filter='blur('+radius+'px)';a.drawImage(c.canvas,0,0);return a.getImageData(0,0,size,size).data
+ }
+ const soft=blurred(12)
+ // Keep the bank local to the shoreline. A wider blur used to lower even
+ // the cup on short holes. Ignore the faint tail of the mask, then ease
+ // down to the pond floor, crossing water level near the drawn edge.
+ function bankDepth(coverage){
+  const t=clamp((coverage-12)/(180-12))
+  return t*t*(3-2*t)
+ }
+ function height(x,s){
+  let i=4*(clamp(Math.floor((220-s)*scale),0,size-1)*size+clamp(Math.floor((x+160)*scale),0,size-1))
+  const lake=bankDepth(soft[i+2])
+  const sand=clamp(soft[i]/195)
+  // On chip holes the normal tee and green blending zones overlap.
+  // Join the level tee to the sloped putting surface across the apron.
+  if(yards<=30){
+   const t=clamp((s-2)/(yards*.6-2))
+   const surface=greenHeight+slope[0]*x+slope[1]*(s-yards)
+   return (teeHeight+(surface-teeHeight)*t*t*(3-2*t))*(1-lake)-1.38*lake-.5*sand
+  }
+  let flat=clamp((17-hypot(s-yards,x))/6);flat=flat*flat*(3-2*flat)
+  let hill=greenHeight-.2+(teeHeight-greenHeight-.05)*clamp((yards-20-s)/(yards-27))**1.6+.78*sin(x*.12+s*.03)*cos(s*.1)+.48*sin(x*.27-s*.14)+.35*cos(s*.29+x*.08)+Math.max(0,s-yards-18)*.09
+  let tee=clamp((hypot(x,s)-9)/8)
+  return (teeHeight*(1-tee)+tee*(hill*(1-flat)+flat*(greenHeight+slope[0]*x+slope[1]*(s-yards)+.035*(cos(.22*x)-1))))*(1-lake)-1.38*lake-.81*sand
+ }
+ for(let y=0,i=0;y<size;y++)for(let x=0;x<size;x++,i+=4){
+  let k=1+R(-.075,.075)+.026*sin(y*.062+x*.019)+.018*sin(x*.18)*cos(y*.127)+.023*sin(x*.036+y*.025)*sin(y*.008)
+  for(let j=0;j<3;j++)data[i+j]*=k
+ }
+ c.putImageData(pix,0,0)
+ function tex(a){let t=new T.CanvasTexture(a.canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t}
+ function mesh(g,m,x=0,y=0,s=0){let o=new T.Mesh(g,m);o.position.set(x,y,-s);scene.add(o);return o}
+ const land=new T.PlaneGeometry(320,320,640,640);land.rotateX(-PI/2);land.translate(0,0,-60)
+ let pos=land.attributes.position
+ for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),-pos.getZ(i)))
+ land.computeVertexNormals()
+ const turf=tex(c)
+ mesh(land,new T.MeshLambertMaterial({map:turf}))
+ scene.add(new T.HemisphereLight(0xfffdf2,0x8fa665,1.73))
+ let sun=new T.DirectionalLight(0xfff4d7,2.25);sun.position.set(65,74,28);scene.add(sun)
+ scene.background=new T.Color(course.sky??0xb7dcef);scene.fog=new T.FogExp2(course.fog??0xd8e7e8,.00275)
+ const water=new T.PlaneGeometry(320,320,320,320);water.rotateX(-PI/2)
+ for(let i=0;i<water.attributes.position.count;i++)water.attributes.position.setY(i,R(-.055,.055))
+ water.computeVertexNormals()
+ const waves=canvas(512)
+ for(let i=0;i<15000;i++){
+  waves.fillStyle='rgba(208,238,255,'+R(.015,.18)+')';waves.fillRect(R(0,512),R(0,512),R(2,25),R(.5,2))
+ }
+ let ripple=tex(waves);ripple.wrapS=ripple.wrapT=T.RepeatWrapping;ripple.repeat.set(11,11)
+ mesh(water,new T.MeshPhongMaterial({bumpMap:ripple,bumpScale:.33,color:course.sea??0x184353,specular:0xc6e5ff,shininess:32}),0,0,60)
+ // Procedural tree cutouts, turned about the vertical axis with the camera.
+ function treeArt(n){
+  let a=canvas(512,768),pine=n<6,floral=n>9
+  function line(x,y,X,Y,w,col){a.strokeStyle=col;a.lineWidth=w;a.beginPath();a.moveTo(x,y);a.lineTo(X,Y);a.stroke()}
+  let lean=R(-32,32)
+  line(256,768,256+lean,78,pine?12:22,'#48392d');line(260,768,261+lean,78,4,'#896c4d')
+  let clusters=[]
+  for(let i=0;i<55;i++){
+   let t=rand(),y=75+t*(pine?340:535),x=256+lean+R(-1,1)*(pine?50+130*t:183*Math.sqrt(1-(2*t-1)**2))
+   line(256+lean*(1-y/768),y+R(55,144),x,y,4,'#473c2d')
+   clusters.push([x,y,R(30,69)])
+  }
+  for(let [x,y,r] of clusters.sort((a,b)=>b[1]-a[1])){
+   let hue=floral?(n==10?341:358):R(75,108),light=floral?(n==10?45:79):R(17,31)
+   for(let i=0;i<65;i++){
+    let u=R(-1,1),v=R(-1,1)*Math.sqrt(1-u*u)
+    a.fillStyle='hsl('+hue+','+(floral?72:37)+'%,'+(light+u*6-v*9+R(-7,7))+'%)'
+    for(let j=0;j<10;j++)a.fillRect(x+u*r+R(-14,14),y+v*r*.8+R(-13,13),R(2,10),R(2,8))
+   }
+  }
+  return new T.MeshBasicMaterial({map:tex(a),alphaTest:.48,side:T.DoubleSide})
+ }
+ const mats=d3.range(12).map(treeArt),trees=[],plane=new T.PlaneGeometry(1,1)
+ function tree(x,s,h,n){
+  let w=h*(n<6?.49:n<10?.88:1.35),y=height(x,s)
+  if(y<.5)return
+  let obj=mesh(plane,mats[n],x,y+h*.49-.16,s);obj.scale.set(w,h,1);trees.push(obj)
+  c.save();c.translate(x,s);c.rotate(-.36);c.scale(h*.7,w*.47)
+  let g=c.createRadialGradient(-.75,0,0,-.75,0,1);g.addColorStop(0,'#0b2118a6');g.addColorStop(.72,'#11271d67');g.addColorStop(1,'#19281300');c.fillStyle=g;c.fillRect(-1.75,-1,2,2);c.restore()
+ }
+ if(course.forest!==false)for(let i=0;i<880;i++){
+  let x=R(-145,145),s=R(-92,212)
+  if(s>168||x< -88||x>95||s< -55)tree(x,s,R(13,34),Math.floor(R(0,10)))
+ }
+ for(let [x,s,count] of hole.groves||[]){
+  for(let i=0;i<count;i++)tree(x+R(-6,6),s+R(-6,6),R(18,30),Math.floor(R(0,6)))
+  if(course.forest!==false)for(let i=0;i<count*3;i++)tree(x+R(-9,9),s+R(-7,7),R(1.3,2.5),rand()<.4?10:rand()<.5?11:7)
+ }
+ const base=height(0,yards),basic=color=>new T.MeshBasicMaterial({color,side:T.DoubleSide})
+ const pole=mesh(new T.CylinderGeometry(.014,.014,2.55),basic(0x32362a),0,base+1.27,yards)
+ let flag=new T.PlaneGeometry(1.05,.62,24,2)
+ for(let i=0;i<flag.attributes.position.count;i++){let a=flag.attributes.position,x=a.getX(i)+.525;a.setXYZ(i,-x,a.getY(i)-x*.09,.11*sin(x*8))}
+ const pennant=mesh(flag,basic(0xffcf00),0,base+2.25,yards)
+ for(let x of (yards<=30?[-1.6,1.6]:[-4,4]))mesh(new T.SphereGeometry(.16),new T.MeshLambertMaterial({color:0xffffff}),x,teeHeight+.14,0)
+ const ball=mesh(new T.SphereGeometry(.029),basic(0xffffff),0,teeHeight+.04,0)
+ const cup=mesh(new T.CircleGeometry(.059,48),basic(0x162317),0,base+.006,yards)
+ cup.rotation.x=-PI/2
+ const labels=[]
+ for(let s of [...(yards<=30?d3.range(5,yards-3,5):d3.range(25,yards-9,25)),yards]){
+  let a=canvas(256,96);a.fillStyle='#0d3328ef';a.beginPath();a.roundRect(3,3,250,90,45);a.fill();a.fillStyle='#fff5cc';a.font='bold 46px Arial';a.textAlign='center';a.fillText(s+' yd',128,64)
+  let sp=new T.Sprite(new T.SpriteMaterial({map:tex(a),depthTest:false}));sp.position.set(0,height(0,s)+(yards<=30?1.4:3.9),-s);sp.visible=false;sp.renderOrder=10;labels.push(sp);scene.add(sp)
+ }
+ let route=new T.Line(new T.BufferGeometry().setFromPoints(d3.range(yards+1).map(s=>new T.Vector3(0,height(0,s)+.32,-s))),new T.LineDashedMaterial({color:0xffefb3,dashSize:1,gapSize:.8}))
+ route.computeLineDistances();route.visible=false;scene.add(route)
+ // Sample the same triangles used by the renderer.
+ function ground(x,z){
+  const i=clamp(320+2*x/M,0,639.999),j=clamp(440+2*z/M,0,639.999)
+  let k=Math.floor(j)*641+Math.floor(i),u=i%1,v=j%1
+  return M*(u+v<=1?pos.getY(k)*(1-u-v)+pos.getY(k+1)*u+pos.getY(k+641)*v:
+  pos.getY(k+642)*(u+v-1)+pos.getY(k+641)*(1-u)+pos.getY(k+1)*(1-v))
+ }
+ function normal(p){
+  let d=.18,x=p.x,z=p.z
+  return new V(ground(x-d,z)-ground(x+d,z),2*d,ground(x,z-d)-ground(x,z+d)).normalize()
+ }
+ function lieAt(p){
+  let x=p.x/M,s=-p.z/M
+  if(Math.abs(x)>85||s< -35||s>185)return 'Out'
+  if(ground(p.x,p.z)<=0)return 'Water'
+  let i=4*(Math.floor((220-s)*scale)*size+Math.floor((x+160)*scale))
+  return mask.data[i]>128?'Sand':mask.data[i+1]===255?'Green':mask.data[i+1]===120?'Fairway':'Rough'
+ }
+ return {scene,camera,renderer,view,trees,base,pole,pennant,ball,cup,labels,route,height,ground,normal,lieAt}
+}

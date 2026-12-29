@@ -5,7 +5,15 @@ import socket
 from pathlib import Path
 
 PORT = 2483
-HTML = Path(__file__).with_name("AugustaGolf.html")
+ROOT = Path(__file__).resolve().parent
+# Only serve the game assets. Never resolve a client-supplied filesystem path.
+ASSETS = {
+    b"/": (ROOT / "AugustaGolf.html", "text/html"),
+    b"/golf.css": (ROOT / "golf.css", "text/css"),
+}
+for folder in ("js", "vendor"):
+    for script in (ROOT / folder).glob("*.js"):
+        ASSETS[b"/" + script.relative_to(ROOT).as_posix().encode()] = (script, "text/javascript")
 clients = set()
 phones = set()
 
@@ -37,11 +45,14 @@ def publish(payload):
 async def web(reader, writer):
     try:
         request = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
-        line = request.splitlines()[0]
-        if line.startswith(b"GET / "):
-            writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
-                         b"Connection: close\r\n\r\n" + HTML.read_bytes())
-        elif line.startswith(b"GET /events "):
+        method, target, _ = request.split(b"\r\n", 1)[0].split()
+        path = target.partition(b"?")[0] if method == b"GET" else None
+        if path in ASSETS:
+            asset, mime = ASSETS[path]
+            writer.write(f"HTTP/1.1 200 OK\r\nContent-Type: {mime}; charset=utf-8\r\n"
+                         "Cache-Control: no-cache\r\nConnection: close\r\n\r\n".encode())
+            writer.write(asset.read_bytes())
+        elif path == b"/events":
             writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
                          b"Cache-Control: no-cache\r\nConnection: close\r\n\r\n")
             clients.add(writer)
@@ -53,7 +64,7 @@ async def web(reader, writer):
         else:
             writer.write(b"HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n")
         await writer.drain()
-    except (ConnectionError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError):
+    except (ConnectionError, ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError):
         pass
     finally:
         clients.discard(writer)
@@ -80,12 +91,20 @@ def normalize(ball):
     return shot
 
 
-async def messages(reader):
+async def messages(reader, writer):
     # TCP may split a JSON object or deliver several in one read.
     decoder = json.JSONDecoder()
     pending = b""
     while chunk := await reader.read(4096):
         pending += chunk
+        # A phone browser can check the same LAN port without an R10.
+        if pending.startswith(b"GET / HTTP/") and b"\r\n\r\n" in pending:
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n"
+                         b"Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+                         b"Garmin receiver reached. Return to Garmin Golf.")
+            await writer.drain()
+            print("Browser connection check received", flush=True)
+            return
         if len(pending) > 65536:
             raise ValueError("Oversized message")
         while pending:
@@ -113,11 +132,15 @@ async def garmin(reader, writer):
 
     ping = None
     ball = club = None
-    stream = messages(reader)
+    peer = writer.get_extra_info("peername")
+    print("Receiver connection", peer, flush=True)
+    stream = messages(reader, writer)
     try:
         while True:
             msg = await asyncio.wait_for(stream.__anext__(), 40)
             kind = msg["Type"]
+            if kind in ("Handshake", "Challenge", "Disconnect"):
+                print("Garmin", peer, kind, flush=True)
             if kind == "Handshake":
                 await send("Handshake", Challenge="", E6Version="", ProtocolVersion="",
                            RequiredProtocolVersion="")
@@ -159,8 +182,10 @@ async def garmin(reader, writer):
                 await asyncio.sleep(.5)
                 await send("SimCommand", SubType="Arm")
             await send("ACK", SubType=kind, Details="Success.")
-    except (StopAsyncIteration, ConnectionError, asyncio.TimeoutError, ValueError, RecursionError):
+    except StopAsyncIteration:
         pass
+    except (OSError, asyncio.TimeoutError, ValueError, RecursionError) as exc:
+        print("Receiver error", peer, repr(exc), flush=True)
     finally:
         if ping:
             ping.cancel()

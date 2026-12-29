@@ -1,0 +1,97 @@
+*{box-sizing:border-box}
+body{margin:0;background:#17372c;color:#fffdf0;font:14px system-ui}
+canvas{display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header,footer{position:fixed;left:0;width:100%;pointer-events:none;padding:30px 4%;background:linear-gradient(#082115aa,transparent)}
+header{top:0;padding-bottom:75px}
+small{font:bold 11px Arial;letter-spacing:2.6px;color:#ffdf80}
+h1{font:normal clamp(30px,4vw,56px) Georgia;margin:7px 0}
+footer{bottom:0;text-align:center;background:linear-gradient(transparent,#061e13b0);padding-top:60px}
+nav{display:inline-flex;background:#0b281fef;border:1px solid #fff5;border-radius:28px;padding:4px;pointer-events:auto}
+button{font:600 13px system-ui;background:none;border:none;color:inherit;cursor:pointer;border-radius:24px;padding:11px 19px}
+button:hover{background:#fff2}
+button.active{color:#153527;background:#ffdf80}
+aside{margin-top:12px;font-size:12px;letter-spacing:.4px;text-shadow:0 1px 3px black}
+#range{position:fixed;top:30px;right:4%;border:1px solid #fff5;background:#0b281fcc;pointer-events:auto}
+#range.active{background:#ffdf80}
+#status{position:absolute;top:49%;width:100%;text-align:center}
+@media(max-width:580px){button{padding:10px 12px}
+small{font-size:9px}
+#range{top:112px;font-size:11px}
+aside{font-size:10px}
+}
+
+:root{--panel:326px;--gold:#ffdf80}
+header,footer{width:calc(100% - var(--panel));padding:22px 26px}
+header{padding-bottom:55px}
+h1{font-size:36px}
+#range{right:calc(var(--panel) + 20px);top:20px}
+main{position:fixed;inset:0 0 0 auto;background:#0c2922;width:var(--panel);padding:21px;overflow:auto;scrollbar-width:thin}
+section,.row,.tabs{display:flex;align-items:center;gap:6px;justify-content:space-between}
+section{margin-bottom:14px}
+h2{font:26px Georgia;margin:5px 0}
+main small{font-size:10px;letter-spacing:2px}
+main button{padding:8px 10px;font-size:12px}
+main button:disabled{opacity:.52;cursor:default}
+.tabs{background:#061e19;padding:4px;border-radius:30px;margin:12px 0}
+.tabs button{flex:1}
+button.selected,#hit{background:var(--gold);color:#14291d}
+#hit{width:100%;padding:13px;font-size:15px;margin:9px 0 13px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+label{font-size:12px;color:#d6e2dc;line-height:1.9}
+input,select{background:#1b3a32;color:white;font:16px system-ui;border:1px solid #ffffff30;border-radius:8px;width:100%;padding:7px 10px}
+select{font-size:13px}
+#fields,#results{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+#results{grid-template-columns:repeat(3,1fr);margin-top:10px}
+#results div{font-size:11px;color:#b2c7bc}
+b{display:block;color:white;font-size:15px;font-weight:550}
+p{font-size:12px;color:#c1d2c9;margin:9px 0;line-height:1.45}
+#message{font:21px Georgia;color:var(--gold)}
+article{border-top:1px solid #ffffff30;padding-top:12px}
+#replay,#reset{border:1px solid #ffffff30}
+#phase{position:fixed;top:22px;left:calc((100% - var(--panel))/2);transform:translateX(-50%);pointer-events:none;padding:9px 16px;background:#092a22eb;border-radius:25px;text-align:center;color:var(--gold);font-weight:bold}
+#phase:empty{display:none}
+#status{width:calc(100% - var(--panel))}
+#score{font-variant-numeric:tabular-nums}
+#help{min-height:34px}
+#error{color:#ffb696}
+#error:empty{display:none}
+
+@media(max-width:780px){:root{--panel:0px}
+main{inset:54% 0 0;width:100%;padding:12px 16px}
+footer{bottom:46%;padding:8px}
+aside{display:none}
+header{padding:12px 16px 32px}
+h1{font-size:22px}
+#range{top:12px;right:12px}
+#phase{top:88px;font-size:12px}
+section{margin-bottom:5px}
+h2{font-size:20px}
+#fields{grid-template-columns:repeat(3,1fr)}
+input{font-size:16px;padding:5px}
+.tabs{margin:6px 0}
+label{font-size:11px}
+#help{min-height:0}
+#hit{margin:4px 0 10px}
+nav button{padding:9px 11px}
+}
+
+#putts{background:#183d32;border:1px solid #ffffff29;border-radius:12px;padding:14px}
+
+#putts strong{font:30px Georgia;color:var(--gold)}
+
+#putts .row{margin:6px 0}
+#putts .row span{font-size:12px}
+
+#odds{display:flex;gap:2px;overflow:hidden;border-radius:5px;height:7px;margin:12px 0}
+
+#odds i{display:block}
+#putts p{margin-bottom:0}
+
+#controls[hidden]{display:none}
+
+
+#ballSetting {margin-bottom:12px;border-block:1px solid #ffffff26;padding:8px 0}
+#foam, #autoFinish {width:auto;accent-color:var(--gold)}
+#strength, #spinBlend {padding:0;accent-color:var(--gold)}
+#foamPreview {margin:2px 0 8px;white-space:pre-line}
