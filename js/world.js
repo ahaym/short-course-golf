@@ -1,20 +1,21 @@
 // Build one hole. Keep textures, terrain masks and scene construction local.
 function buildWorld(course,hole){
  const {yards,tee:teeHeight,green:greenHeight,slope}=hole
- const longHole=yards>170||!!hole.span
+ const longHole=yards>170||!!hole.span||!!hole.spanZ
  const span=hole.span||(longHole?Math.max(320,Math.ceil((yards+260)/40)*40):320)
- const xHalf=span/2, sMin=longHole?-120:-100, sMax=sMin+span, zCenter=(sMin+sMax)/2
- const far=Math.max(650,course.far||span*4.5)
+ const spanX=hole.spanX||span, spanZ=hole.spanZ||span, maxSpan=Math.max(spanX,spanZ)
+ const xHalf=spanX/2, sMin=hole.sMin??(longHole?-85:-100), sMax=sMin+spanZ, zCenter=(sMin+sMax)/2
+ const far=Math.max(650,course.far||maxSpan*4.5)
  const T=THREE, scene=new T.Scene(), camera=new T.PerspectiveCamera(40,1,.06,far)
  let renderer
  try{renderer=new T.WebGLRenderer({antialias:true})}catch(e){d3.select('#status').text('Enable WebGL in your browser to view the course.');throw e}
  const view=d3.select(document.body).append(()=>renderer.domElement)
  const rand=d3.randomLcg(.385), R=(a,b)=>a+(b-a)*rand()
- const size=3072,scale=size/span
+ const scale=3072/maxSpan, texW=Math.round(spanX*scale), texH=Math.round(spanZ*scale)
  function canvas(w,h=w){let el=document.createElement('canvas');el.width=w;el.height=h;return el.getContext('2d',{willReadFrequently:true})}
- const c=canvas(size)
+ const c=canvas(texW,texH)
  c.translate(xHalf*scale,sMax*scale);c.scale(scale,-scale)
- c.fillStyle=course.rough||'#59813b';c.fillRect(-xHalf,sMin,span,span)
+ c.fillStyle=course.rough||'#59813b';c.fillRect(-xHalf,sMin,spanX,spanZ)
  // Draw the same paths twice so turf colors never determine the lie.
  // Red marks sand, green distinguishes fairway and putting surface, blue marks water.
  const surfaces={
@@ -35,7 +36,7 @@ function buildWorld(course,hole){
     if(!maskPass&&stripes){
      c.save();c.clip()
      c.fillStyle='rgba(255,255,220,0.065)'
-     for(let sx=-xHalf;sx<xHalf;sx+=14)c.fillRect(sx,sMin,7,span)
+     for(let sx=-xHalf;sx<xHalf;sx+=14)c.fillRect(sx,sMin,7,spanZ)
      c.restore()
     }
    }
@@ -58,14 +59,14 @@ function buildWorld(course,hole){
   patches(hole.water,surfaces.water)
  }
  paint(false)
- const pix=c.getImageData(0,0,size,size),data=pix.data
- c.fillStyle='#000';c.fillRect(-xHalf,sMin,span,span)
+ const pix=c.getImageData(0,0,texW,texH),data=pix.data
+ c.fillStyle='#000';c.fillRect(-xHalf,sMin,spanX,spanZ)
  paint(true)
- const mask=c.getImageData(0,0,size,size)
+ const mask=c.getImageData(0,0,texW,texH)
  function blurred(radius){
-  const a=canvas(size);a.filter='blur('+radius+'px)';a.drawImage(c.canvas,0,0);return a.getImageData(0,0,size,size).data
+  const a=canvas(texW,texH);a.filter='blur('+radius+'px)';a.drawImage(c.canvas,0,0);return a.getImageData(0,0,texW,texH).data
  }
- const soft=blurred(Math.max(4,Math.round(12*320/span)))
+ const soft=blurred(Math.max(4,Math.round(12*320/maxSpan)))
  // Keep the bank local to the shoreline. A wider blur used to lower even
  // the cup on short holes. Ignore the faint tail of the mask, then ease
  // down to the pond floor, crossing water level near the drawn edge.
@@ -75,7 +76,7 @@ function buildWorld(course,hole){
  }
  const mounds=hole.mounds||[]
  function height(x,s){
-  let i=4*(clamp(Math.floor((sMax-s)*scale),0,size-1)*size+clamp(Math.floor((x+xHalf)*scale),0,size-1))
+  let i=4*(clamp(Math.floor((sMax-s)*scale),0,texH-1)*texW+clamp(Math.floor((x+xHalf)*scale),0,texW-1))
   const lake=bankDepth(soft[i+2])
   const sand=clamp(soft[i]/195)
   // On chip holes the normal tee and green blending zones overlap.
@@ -98,15 +99,15 @@ function buildWorld(course,hole){
  let tee=clamp((hypot(x,s)-9)/8)
  return (teeHeight*(1-tee)+tee*(hill*(1-flat)+flat*(greenHeight+slope[0]*x+slope[1]*(s-yards)+.035*(cos(.22*x)-1))))*(1-lake)-1.38*lake-(course.bunkerDepth||.81)*sand
 }
- for(let y=0,i=0;y<size;y++)for(let x=0;x<size;x++,i+=4){
+ for(let y=0,i=0;y<texH;y++)for(let x=0;x<texW;x++,i+=4){
   let k=1+R(-.075,.075)+.026*sin(y*.062+x*.019)+.018*sin(x*.18)*cos(y*.127)+.023*sin(x*.036+y*.025)*sin(y*.008)
   for(let j=0;j<3;j++)data[i+j]*=k
  }
  c.putImageData(pix,0,0)
  function tex(a){let t=new T.CanvasTexture(a.canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t}
  function mesh(g,m,x=0,y=0,s=0){let o=new T.Mesh(g,m);o.position.set(x,y,-s);scene.add(o);return o}
- const segs=640
- const land=new T.PlaneGeometry(span,span,segs,segs);land.rotateX(-PI/2);land.translate(0,0,-zCenter)
+ const segsX=Math.max(160,Math.round(640*spanX/maxSpan)), segsZ=Math.max(160,Math.round(640*spanZ/maxSpan))
+ const land=new T.PlaneGeometry(spanX,spanZ,segsX,segsZ);land.rotateX(-PI/2);land.translate(0,0,-zCenter)
  let pos=land.attributes.position
  for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),-pos.getZ(i)))
  land.computeVertexNormals()
@@ -116,14 +117,14 @@ function buildWorld(course,hole){
  const sun=new T.DirectionalLight(0xfff4d7,2.25);sun.position.set(65,74,28);scene.add(sun)
  scene.background=new T.Color(course.sky??0xb7dcef);scene.fog=new T.FogExp2(course.fog??0xd8e7e8,longHole?.00065:.00275)
  const sky=typeof createSky==='function'?createSky(scene,sun,hemi,course,far*.82,hole.bearing||0):null
- const water=new T.PlaneGeometry(span,span,320,320);water.rotateX(-PI/2)
+ const water=new T.PlaneGeometry(spanX,spanZ,Math.round(segsX/2),Math.round(segsZ/2));water.rotateX(-PI/2)
  for(let i=0;i<water.attributes.position.count;i++)water.attributes.position.setY(i,R(-.055,.055))
  water.computeVertexNormals()
  const waves=canvas(512)
  for(let i=0;i<15000;i++){
   waves.fillStyle='rgba(208,238,255,'+R(.015,.18)+')';waves.fillRect(R(0,512),R(0,512),R(2,25),R(.5,2))
  }
- let ripple=tex(waves);ripple.wrapS=ripple.wrapT=T.RepeatWrapping;ripple.repeat.set(Math.round(11*span/320),Math.round(11*span/320))
+ let ripple=tex(waves);ripple.wrapS=ripple.wrapT=T.RepeatWrapping;ripple.repeat.set(Math.max(4,Math.round(11*spanX/320)),Math.max(4,Math.round(11*spanZ/320)))
  const waterMat=new T.MeshPhongMaterial({bumpMap:ripple,bumpScale:.33,color:course.sea??0x184353,specular:0xc6e5ff,shininess:course.waterShine||32})
  mesh(water,waterMat,0,0,zCenter)
  if(sky&&course.reflectiveWater){
@@ -204,7 +205,7 @@ function buildWorld(course,hole){
   }
  }
  if(typeof course.scenery==='function'){
-  course.scenery({scene,T,course,hole,height,span,xHalf,sMin,sMax,zCenter,sky,canvas,tex,mesh,tree,fescue,waterMat,ripple,R})
+  course.scenery({scene,T,course,hole,height,span:maxSpan,spanX,spanZ,xHalf,sMin,sMax,zCenter,sky,canvas,tex,mesh,tree,fescue,waterMat,ripple,R})
  }
  turf.needsUpdate=true
  const base=height(0,yards),basic=color=>new T.MeshBasicMaterial({color,side:T.DoubleSide})
@@ -242,25 +243,25 @@ function buildWorld(course,hole){
  let route=new T.Line(new T.BufferGeometry().setFromPoints(sampledRoute.map(([x,s])=>new T.Vector3(x,height(x,s)+.32,-s))),new T.LineDashedMaterial({color:0xffefb3,dashSize:longHole?2.2:1,gapSize:longHole?1.5:.8}))
  route.computeLineDistances();route.visible=false;scene.add(route)
  // Sample the same triangles used by the renderer.
- const gridRate=segs/span
+ const gridRateX=segsX/spanX, gridRateZ=segsZ/spanZ, stride=segsX+1
  function ground(x,z){
-  const i=clamp((x/M+xHalf)*gridRate,0,segs-.001),j=clamp((sMax+z/M)*gridRate,0,segs-.001)
-  let k=Math.floor(j)*(segs+1)+Math.floor(i),u=i%1,v=j%1
-  return M*(u+v<=1?pos.getY(k)*(1-u-v)+pos.getY(k+1)*u+pos.getY(k+segs+1)*v:
-  pos.getY(k+segs+2)*(u+v-1)+pos.getY(k+segs+1)*(1-u)+pos.getY(k+1)*(1-v))
+  const i=clamp((x/M+xHalf)*gridRateX,0,segsX-.001),j=clamp((sMax+z/M)*gridRateZ,0,segsZ-.001)
+  let k=Math.floor(j)*stride+Math.floor(i),u=i%1,v=j%1
+  return M*(u+v<=1?pos.getY(k)*(1-u-v)+pos.getY(k+1)*u+pos.getY(k+stride)*v:
+  pos.getY(k+stride+1)*(u+v-1)+pos.getY(k+stride)*(1-u)+pos.getY(k+1)*(1-v))
  }
  function normal(p){
   let d=.18,x=p.x,z=p.z
   return new V(ground(x-d,z)-ground(x+d,z),2*d,ground(x,z-d)-ground(x,z+d)).normalize()
  }
- const oobX=hole.oobX||(longHole?Math.min(xHalf-25,190):85)
- const oobBack=longHole?-65:-35
- const oobFront=Math.max(185,yards+85)
+ const oobX=hole.oobX||(longHole?Math.min(xHalf-18,165):85)
+ const oobBack=hole.oobBack??(longHole?Math.max(sMin+12,-55):-35)
+ const oobFront=hole.oobFront??Math.min(sMax-12,Math.max(185,yards+65))
  function lieAt(p){
   let x=p.x/M,s=-p.z/M
   if(Math.abs(x)>oobX||s<oobBack||s>oobFront)return 'Out'
   if(ground(p.x,p.z)<=0)return 'Water'
-  let i=4*(clamp(Math.floor((sMax-s)*scale),0,size-1)*size+clamp(Math.floor((x+xHalf)*scale),0,size-1))
+  let i=4*(clamp(Math.floor((sMax-s)*scale),0,texH-1)*texW+clamp(Math.floor((x+xHalf)*scale),0,texW-1))
   return mask.data[i]>128?'Sand':mask.data[i+1]===255?'Green':mask.data[i+1]===120?'Fairway':'Rough'
  }
  return {scene,camera,renderer,view,trees,base,pole,pennant,ball,cup,labels,route,height,ground,normal,lieAt,sky,longHole}

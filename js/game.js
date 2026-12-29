@@ -35,11 +35,12 @@ const framing=chip?yards+9:yards
 const maxZoom=Math.max(260,yards*1.55)
 const teeAimRad=(hole.aim||0)*PI/180
 const teeLook=Math.min(yards*.72,185)
+const overDist=longHole?Math.min(340,framing*.88):framing*1.25
 const presets={
- Overview:[yards/2,framing*1.25,chip?.60:longHole?.38:.46,longHole?.36:.52,40],
+ Overview:[longHole?yards*.44:yards/2,overDist,chip?.60:longHole?.26:.46,longHole?.22:.52,longHole?43:40],
  Tee:[teeLook*cos(teeAimRad),teeLook+11,Math.atan2(teeHeight-height(teeLook*sin(teeAimRad),teeLook*cos(teeAimRad))+2.4,teeLook),-teeAimRad,longHole?36:29,teeLook*sin(teeAimRad)],
  Green:[yards-1,chip?19:33,.32,.64,44],
- Aerial:[yards/2,framing*1.8,1.48,.24,51]
+ Aerial:[yards/2,framing*1.55,1.48,.20,51]
 }
 let state=presets.Overview.slice(),timer,active='Overview'
 const buttons=d3.select('nav').selectAll('button').data(Object.keys(presets)).join('button').text(d=>d).on('click',(e,d)=>go(d))
@@ -345,5 +346,5 @@ el('fields').addEventListener('keydown',e=>{
  if(e.key==='Enter'&&!e.repeat){e.preventDefault();hitShot()}
 })
 el('reset').onclick=reset;el('replay').onclick=()=>animate(previous,true)
-function resize(){let w=innerWidth<=780?innerWidth:innerWidth-326,h=innerWidth<=780?innerHeight*.54:innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(w,h);camera.aspect=w/h;presets.Overview[1]=Math.min(maxZoom,framing*Math.max(1.25,1.29/camera.aspect));if(active==='Overview')state=full(presets.Overview);draw()}
+function resize(){let w=innerWidth<=780?innerWidth:innerWidth-326,h=innerWidth<=780?innerHeight*.54:innerHeight;renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(w,h);camera.aspect=w/h;presets.Overview[1]=longHole?Math.min(maxZoom,overDist*Math.max(1,1.15/camera.aspect)):Math.min(maxZoom,framing*Math.max(1.25,1.29/camera.aspect));if(active==='Overview')state=full(presets.Overview);draw()}
 d3.select(window).on('resize',resize);resize();reset();d3.select('#status').remove()
