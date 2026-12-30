@@ -144,7 +144,7 @@ function monitor(){
  el('hit').hidden=!done&&(live||round.waiting)
  el('target').disabled=busy||done||round.waiting
  el('axisMode').disabled=busy
- el('autoFinish').disabled=el('foam').disabled=el('strength').disabled=el('spinBlend').disabled=busy
+ el('autoFinish').disabled=el('foam').disabled=el('strength').disabled=busy
  el('connection').textContent=!server?'Reconnecting to server…':!connected?'Waiting for Garmin Golf':busy?'Shot in progress':done?'Hole complete':round.waiting?'Waiting for next player':'Ready for shot'
  el('setup').hidden=connected
 }
@@ -317,7 +317,7 @@ function results(r){
  [['Carry',fmt(r.carry)+' yd'],['Total',fmt(r.total)+' yd'],['Net run',(r.run>.05?'+':'')+fmt(r.run)+' yd'],[r.rawSpeed===undefined?'Ball speed':'Adjusted',fmt(r.speed)+' mph'],['Apex',fmt(r.apex)+' yd'],['Back roll',fmt(Math.max(0,r.back))+' yd']]
  if(r.rawSpeed!==undefined){
   stats.splice(3,0,['Original speed',fmt(r.rawSpeed)+' mph'])
-  stats.push(['Original spin',Math.round(r.rawSpin)+' rpm'],['Adjusted spin',Math.round(r.adjustedSpin)+' rpm'])
+  stats.push(['Original spin',Math.round(r.rawSpin)+' rpm'])
  }
  d3.select('#results').selectAll('div').data(stats).join('div').text(d=>d[0]).append('b').text(d=>d[1])
  el('note').textContent=r.penalty?'Replay from the same spot with one penalty stroke.':r.putt?'Pace includes the effects of slope and rolling resistance.':'Net run is signed travel along the launch line after landing. Back roll measures retreat from the farthest point.'
@@ -378,12 +378,11 @@ function animate(r,replay=false){
 // Launch locally even inside a preview that disallows HTML form submission.
 function playShot(input){
  const adjusted=el('foam').checked && input.mode==='Ball speed'
- const launch=adjusted?compensateFoam(input,el('strength').valueAsNumber,el('spinBlend').valueAsNumber):input
+ const launch=adjusted?compensateFoam(input,el('strength').valueAsNumber):input
  const shot=simulate(spot,launch)
  if(adjusted){
   shot.rawSpeed=input.speed
   shot.rawSpin=input.spin
-  shot.adjustedSpin=launch.spin
  }
  previous=shot
  animate(shot)
@@ -455,9 +454,8 @@ const receiver={
   try{
    playShot({mode:'Ball speed',speed,launch,aim:aim+target(),spin,axis:estimated??axis})
    const boost=previous.rawSpeed===undefined?'':' → '+fmt(previous.speed)+' mph adjusted'
-   const spinChange=previous.rawSpin===undefined?'':' → '+Math.round(previous.adjustedSpin)+' rpm adjusted'
    const axisChange=mode==='zero'?' → 0° (zero sidespin)':mode==='garmin'?'':!Number.isFinite(face)?' → 0° (no face data)':' → '+fmt(estimated)+'° estimated'
-   el('reading').textContent='R10 · '+fmt(speed)+' mph'+boost+' · '+fmt(launch)+'° launch · '+fmt(aim)+'° start · '+Math.round(spin)+' rpm'+spinChange+' · '+fmt(axis)+'° axis'+axisChange+' · '+target()+'° target'
+   el('reading').textContent='R10 · '+fmt(speed)+' mph'+boost+' · '+fmt(launch)+'° launch · '+fmt(aim)+'° start · '+Math.round(spin)+' rpm · '+fmt(axis)+'° axis'+axisChange+' · '+target()+'° target'
   }catch(err){warn.textContent=err.message}
  }
 }
