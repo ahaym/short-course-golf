@@ -2,6 +2,7 @@
 const {sin,cos,exp,hypot,PI}=Math
 const M=.9144, radius=.02135, V=THREE.Vector3
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
+function startHole(renderer,releasePrograms){
 const courseSelect=document.getElementById('course'),holeSelect=document.getElementById('hole')
 const [slug,index]=location.hash.slice(1).split('/')
 const course=courses.find(c=>c.id===slug||c.legacyId===slug)||courses[0]
@@ -32,13 +33,11 @@ if(course.attribution){
 document.getElementById('holeInfo').textContent=holeLabel(number)+' · Par '+par+' · '+yards+' yd'
 document.title=course.club+' · '+course.name+' · '+holeLabel(number)
 function selectHole(id,n){location.hash=id+'/'+n}
-// Reload to release the previous WebGL scene and all its textures.
-addEventListener('hashchange',()=>location.reload())
 courseSelect.onchange=()=>selectHole(courseSelect.value,1)
 holeSelect.onchange=()=>selectHole(course.id,holeSelect.value)
 const round=createRound(course,number,startTurn,selectHole)
 
-const {scene,camera,renderer,view,trees,base,pole,pennant,ball,cup,labels,route,height,ground,normal,lieAt,sky,longHole}=buildWorld(course,hole)
+const {scene,camera,view,orientPlants,updateTerrain,base,pole,pennant,ball,cup,labels,route,height,ground,normal,lieAt,sky,longHole}=buildWorld(course,hole,renderer)
 const {pin,flatDist,direction,reference,solve,simulate}=createPhysics({ground,normal,lieAt,base},yards)
 const T=THREE
 const chip=yards<=30
@@ -56,6 +55,11 @@ const presets={
  Aerial:[yards/2,framing*1.55,1.48,.20,51]
 }
 if(renderer.mapView){
+ const details=document.createElement('details')
+ const summary=document.createElement('summary')
+ summary.textContent='2D view · Reload in browser to retry 3D'
+ details.append(summary,renderer.failure)
+ document.getElementById('sky').parentElement.replaceWith(details)
  const span=Math.max(25,yards*1.5)
  presets.Overview=[yards/2,span,0,0,40]
  presets.Tee=[yards*.12,span*.4,0,0,40]
@@ -65,7 +69,8 @@ if(renderer.mapView){
 }
 let state=presets.Overview.slice(),timer,active='Overview'
 const buttons=d3.select('nav').selectAll('button').data(Object.keys(presets)).join('button').text(d=>d).on('click',(e,d)=>go(d))
-function draw(){
+const draw=paceRendering(renderer,renderFrame)
+function renderFrame(){
  let [s,r,p,a,f,x=0,cy]=state
  if(renderer.mapView){
   buttons.classed('active',d=>d===active)
@@ -78,14 +83,13 @@ function draw(){
  camera.position.y=Math.max(camera.position.y,height(camera.position.x,-camera.position.z)+1.7)
  camera.lookAt(x,y,-s)
  if(sky)sky.dome.position.set(camera.position.x,0,camera.position.z)
- for(let t of trees){
-  t.rotation.y=a;t.rotation.x=-Math.max(0,p-.62)*.84
-  let v=t.position.clone().sub(camera.position).applyQuaternion(camera.quaternion.clone().invert())
-  t.visible=!(v.z<0&&v.z>-r*.82&&Math.abs(v.x)<t.scale.x*.55+2&&Math.abs(v.y)<t.scale.y*.55)
- }
+ updateTerrain(ball.position)
+ orientPlants(camera,a,p,r)
  for(let l of labels){let k=l.position.distanceTo(camera.position)*Math.tan(f*PI/360)*.072;l.scale.set(k*2.67,k,1)}
  buttons.classed('active',d=>d===active)
  pole.scale.x=pole.scale.z=clamp(camera.position.distanceTo(cup.position)/25,1,3);ball.scale.setScalar(Math.max(.82,camera.position.distanceTo(ball.position)*Math.tan(f*PI/360)*.31));renderer.render(scene,camera)
+ releasePrograms?.()
+ releasePrograms=null
 }
 function go(d){
  if(busy)return;timer?.stop();active=d
@@ -230,7 +234,7 @@ d3.selectAll('.tabs button').on('click',function(){
  if(this.textContent==='Carry'&&q.mode==='Ball speed')q.carry=clamp(+fmt(reference(spot,q,q.speed*.44704)),.5,defs.carry[2])
  q.mode=this.textContent;el('preset').value='custom';form()
 })
-let automatic=null
+let automatic=null,regulation={}
 const autoFinish=el('autoFinish')
 try{autoFinish.checked=localStorage.getItem('golf.autoFinish')==='true'}catch{}
 autoFinish.onchange=()=>{
@@ -240,7 +244,7 @@ autoFinish.onchange=()=>{
  automatic=expectedFinish(lieAt(spot),flatDist(spot,pin),true)
  if(automatic){
   done=true
-  round.afterShot(null,strokes+automatic.expected)
+  round.afterShot(null,strokes+automatic.expected,regulation)
   score();form()
   document.querySelector('main').scrollTop=0
  }
@@ -284,7 +288,7 @@ function score(){
 function startTurn(saved){
  reset()
  if(!saved)return
- ;({spot,strokes,previous,q}=saved)
+ ;({spot,strokes,previous,q,regulation}=saved)
  el('target').value=saved.target
  el('preset').value=saved.preset
  el('reading').textContent=saved.reading
@@ -294,6 +298,7 @@ function startTurn(saved){
 }
 function reset(){
  round.reset()
+ regulation={}
  el('target').value=teeAim
  el('reading').textContent=el('warning').textContent=''
  document.querySelector("main").scrollTop=0
@@ -323,7 +328,11 @@ function finish(r,replay){
   strokes+=r.penalty?2:1
   if(!r.penalty)spot=r.end.clone()
   let dist=flatDist(spot,pin)
-  automatic=r.penalty||r.holed?null:expectedFinish(lieAt(spot),dist,autoFinish.checked)
+  const lie=r.penalty?null:lieAt(spot)
+  // Some layouts also draw neighboring greens. Only the target green counts.
+  const onGreen=lie==='Green'&&(hole.greens.length===1||dist<20)
+  recordRegulation(regulation,par,strokes,lie,onGreen||r.holed)
+  automatic=r.penalty||r.holed?null:expectedFinish(lie,dist,autoFinish.checked)
   done=r.holed||!!automatic
   if(!r.penalty&&!done){
    const [carry,launch,spin]=par>3?stockShot(dist):[clamp(+fmt(dist*.87),.5,200),40,4500]
@@ -331,9 +340,9 @@ function finish(r,replay){
    el('target').value=q.aim
    el('preset').value='custom'
   }
-  if(done)round.afterShot(null,strokes+(automatic?.expected??0))
+  if(done)round.afterShot(null,strokes+(automatic?.expected??0),regulation)
   else round.afterShot({
-   distance:dist,spot,strokes,previous,q,target:el('target').value,
+   distance:dist,spot,strokes,previous,q,regulation,target:el('target').value,
    preset:el('preset').value,reading:el('reading').textContent
   })
  }
@@ -420,7 +429,7 @@ axisMode.onchange=()=>{
  showAxisHelp()
  try{localStorage.setItem('golf.axisMode',axisMode.value)}catch{}
 }
-connectR10({
+const receiver={
  onStatus(data){
   if(!data){server=connected=false;monitor();return}
    if(el('monitor').hidden){
@@ -451,7 +460,7 @@ connectR10({
    el('reading').textContent='R10 · '+fmt(speed)+' mph'+boost+' · '+fmt(launch)+'° launch · '+fmt(aim)+'° start · '+Math.round(spin)+' rpm'+spinChange+' · '+fmt(axis)+'° axis'+axisChange+' · '+target()+'° target'
   }catch(err){warn.textContent=err.message}
  }
-})
+}
 el('toggle').onclick=()=>{
  live=!live
  try{sessionStorage.setItem('golf.input',live?'r10':'manual')}catch{}
@@ -463,6 +472,43 @@ el('fields').addEventListener('keydown',e=>{
  if(e.key==='Enter'&&!e.repeat){e.preventDefault();hitShot()}
 })
 el('reset').onclick=reset;el('replay').onclick=()=>animate(previous,true)
+function resize(redraw=true){
+ const w=innerWidth<=780?innerWidth:innerWidth-326,h=innerWidth<=780?innerHeight*.54:innerHeight
+ if(!w||!h)return
+ // Limit physical pixels even in fullscreen on a high-DPI display. Updating
+ // size and ratio together avoids allocating an intermediate drawing buffer.
+ const ratio=Math.min(devicePixelRatio,1.6,Math.sqrt(renderer.pixelBudget/(w*h)))
+ const canvas=renderer.domElement
+ if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio)){
+  renderer.setDrawingBufferSize(w,h,ratio)
+ }
+ canvas.style.width=w+'px';canvas.style.height=h+'px'
+ camera.aspect=w/h
+ if(!renderer.mapView)presets.Overview[1]=longHole?Math.min(maxZoom,overDist*Math.max(1,1.15/camera.aspect)):Math.min(maxZoom,framing*Math.max(1.25,1.29/camera.aspect))
+ if(active==='Overview')state=full(presets.Overview)
+ if(redraw)draw()
+}
+let pendingResize
+function scheduleResize(){
+ cancelAnimationFrame(pendingResize)
+ pendingResize=requestAnimationFrame(()=>resize())
+}
+resize(false);reset();d3.select('#status').remove()
+return {receiver,scheduleResize,dispose(){
+ timer?.stop()
+ clock?.stop()
+ cancelAnimationFrame(pendingResize)
+ draw.dispose()
+ round.dispose()
+ view.on('.zoom',null)
+ view.property('__zoom',d3.zoomIdentity)
+ releasePrograms?.()
+ return disposeCourse(scene,renderer)
+}}
+}
+
+let currentHole
+function scheduleResize(){currentHole?.scheduleResize()}
 let wakeLock=null,wakePending=false,wantWake=false
 const fullEl=()=>document.fullscreenElement||document.webkitFullscreenElement
 async function syncWakeLock(){
@@ -502,25 +548,40 @@ addEventListener('keydown',e=>{
 document.addEventListener('fullscreenchange',()=>{syncWakeLock();scheduleResize()})
 document.addEventListener('webkitfullscreenchange',()=>{syncWakeLock();scheduleResize()})
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncWakeLock()})
-function resize(redraw=true){
- const w=innerWidth<=780?innerWidth:innerWidth-326,h=innerWidth<=780?innerHeight*.54:innerHeight
- if(!w||!h)return
- // Limit physical pixels even in fullscreen on a high-DPI display. Updating
- // size and ratio together avoids allocating an intermediate drawing buffer.
- const ratio=Math.min(devicePixelRatio,1.25,Math.sqrt(renderer.pixelBudget/(w*h)))
+
+async function startGame(){
+ const ui=document.getElementById('gameUI').cloneNode(true)
+ const renderer=await createCourseRenderer(useReducedGraphics())
  const canvas=renderer.domElement
- if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio)){
-  renderer.setDrawingBufferSize(w,h,ratio)
+ document.body.append(canvas)
+ let status
+ function loadHole(){
+  let releasePrograms
+  if(currentHole){
+   releasePrograms=currentHole.dispose()
+   currentHole=null
+   document.getElementById('gameUI').replaceWith(ui.cloneNode(true))
+  }
+  currentHole=startHole(renderer,releasePrograms)
+  if(status)currentHole.receiver.onStatus(status)
  }
- canvas.style.width=w+'px';canvas.style.height=h+'px'
- camera.aspect=w/h
- if(!renderer.mapView)presets.Overview[1]=longHole?Math.min(maxZoom,overDist*Math.max(1,1.15/camera.aspect)):Math.min(maxZoom,framing*Math.max(1.25,1.29/camera.aspect))
- if(active==='Overview')state=full(presets.Overview)
- if(redraw)draw()
+ canvas.addEventListener('webglcontextlost',event=>{
+  event.preventDefault()
+  rememberContextLoss()
+  renderer.pixelBudget=reducedPixelBudget
+  document.getElementById('phase').textContent='Waiting for 3D graphics to recover…'
+ })
+ canvas.addEventListener('webglcontextrestored',()=>{
+  document.getElementById('phase').textContent=''
+  scheduleResize()
+ })
+ loadHole()
+ addEventListener('hashchange',loadHole)
+ addEventListener('resize',scheduleResize)
+ connectR10({
+  onStatus(data){status=data;currentHole.receiver.onStatus(data)},
+  onShot(shot){currentHole.receiver.onShot(shot)},
+  onError(message){currentHole.receiver.onError(message)}
+ })
 }
-let pendingResize
-function scheduleResize(){
- cancelAnimationFrame(pendingResize)
- pendingResize=requestAnimationFrame(()=>resize())
-}
-d3.select(window).on('resize',scheduleResize);resize(false);reset();d3.select('#status').remove()
+startGame()

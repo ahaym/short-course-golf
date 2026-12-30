@@ -4,13 +4,15 @@ Run `python3 golf.py` with Python 3.9+ and open http://127.0.0.1:8000/ on the sa
 
 ## Choose a hole
 
-Use the course and hole menus above the score. Switching holes discards unfinished shots. You can also bookmark a hole.
+Use the course and hole menus above the score. Switching holes discards unfinished shots. You can also bookmark a hole. The game reuses the same WebGL context and R10 connection across holes. 3D rendering uses up to 1.8 million pixels, caps animation at 30 FPS and simplifies terrain away from the ball. The physics simulation uses the full collision grid. If the graphics context is lost, the game lowers the pixel budget to 560,000 and uses smaller textures on subsequent holes in that tab.
 
 ## Rounds and players
 
 Choose **Players** to start a round with one to four players sharing the same device. Everyone tees off in list order. After each shot, the player farthest from the pin goes next, even if that means playing twice in a row. List order breaks ties. Finished players sit out until the next hole. The game waits 5 seconds between players and 15 seconds between holes. **Pause** freezes the countdown and **Resume** continues it. Select the countdown button to advance immediately. Opening the scorecard or replaying a shot pauses the timer.
 
-**Scorecard** shows completed holes, total strokes and score relative to par for each player. Replaying a hole replaces its score when you finish. Starting partway through a course wraps back to skipped holes. The round ends when everyone has a score on every hole. Completed scores are saved separately for each course in this browser tab until you close it or start a new round.
+**Scorecard** shows completed holes, total strokes and score relative to par for each player. Replaying a hole replaces its score when you finish. The scorecard shows each player’s GIR and FIR by hole, plus hits, chances and percentages for completed holes. GIR counts reaching the target green or holing out in par minus two strokes or fewer, including penalties. An off-green auto-finish counts as a miss. FIR counts tee shots finishing on the fairway on par 4s and 5s. A dash means ineligible or unrecorded. Scores saved before tracking began are excluded from the percentages.
+
+Starting partway through a course wraps back to skipped holes. The round ends when everyone has a score on every hole. Completed scores are saved separately for each course in this browser tab until you close it or start a new round.
 
 [Skyway Golf Course · Lincoln Park West](http://127.0.0.1:8000/#skyway/1) plays nine holes at par 36 over 2,468 yards from the [blue tees](https://www.golfify.io/courses/skyway-golf-course-at-lincoln-park-west). Tee positions are estimated within the mapped boxes using the published yardages. The layout uses map data from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The terrain and Jersey City scenery are illustrative. Choose **Sky · Course default** for golden hour. **Yardages** follows the mapped route. The tee presets and R10 target start on the suggested tee line. Set the target to 0° to aim directly at the pin.
 
@@ -84,6 +86,7 @@ Keep the HTML, CSS, `js/` and `vendor/` together for offline play. No build step
 | --- | --- |
 | `index.html`, `golf.css` | Page structure, script order and styling |
 | `js/courses.js`, `js/courses/` | Shared catalog and one file per course |
+| `js/renderer.js` | WebGL startup, scene cleanup and overhead fallback |
 | `js/world.js`, `js/sky.js` | Terrain, scenery, sky presets and lie detection |
 | `js/physics.js`, `js/putting.js` | Ball flight, bounce, roll and expected putts |
 | `js/foam.js` | Speed and spin correction and saved settings |

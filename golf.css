@@ -110,8 +110,16 @@ nav button{padding:9px 11px}
 #roundDialog button{margin:4px 0;border:1px solid #ffffff30}
 #roster label{display:block;margin:10px 0}
 #names .row{margin:6px 0}
+#roundDialog:has(#scores:not([hidden])){width:min(94vw,760px)}
+.cardScroll{overflow-x:auto}
 #scorecard{width:100%;font-size:13px;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums}
 #scorecard :is(th,td){padding:6px 4px;border-bottom:1px solid #ffffff26;overflow-wrap:anywhere;max-width:110px}
+#scorecard .group{border-left:1px solid #ffffff30;text-align:center}
+#scorecard tr:nth-child(2) th,#scorecard td{text-align:center;white-space:nowrap}
+#scorecard tr:nth-child(2) th{min-width:42px;text-align:center}
+#scorecard .hit{color:#85e5bd;font-weight:bold}
+#scorecard .miss{color:#ffab97;font-size:15px}
+#scorecard .blank{color:#91a59a}
 #scorecard th,#scorecard tr.current{color:var(--gold)}
 #scorecard tr.current{background:#1b3a32}
 

@@ -1,3 +1,11 @@
+// Called once per played shot, after penalties and before simulated putting.
+function recordRegulation(stats,par,strokes,lie,reachedGreen){
+ if(par>=4&&stats.fir===undefined)stats.fir=strokes===1&&lie==='Fairway'
+ if(stats.gir===undefined&&(reachedGreen||strokes>=par-2)){
+  stats.gir=reachedGreen&&strokes<=par-2
+ }
+}
+
 // A tab owns one round per course. Only completed holes survive navigation.
 function createRound(course,number,startTurn,selectHole){
  const get=id=>document.getElementById(id),dialog=get('roundDialog')
@@ -75,14 +83,18 @@ function createRound(course,number,startTurn,selectHole){
   turn=nextPlayer
   startTurn(balls.get(turn))
  }
- function afterShot(ball,total){
+ function afterShot(ball,total,regulation){
   stop()
   let saved=true
   if(ball){
    balls.set(turn,ball)
   }else{
    balls.delete(turn)
-   players[turn].scores[number]=Number(total.toFixed(2))
+   const player=players[turn]
+   player.scores[number]=Number(total.toFixed(2))
+   // An off-green auto-finish may end the hole before the GIR deadline.
+   player.stats??={}
+   player.stats[number]={gir:false,...regulation}
    render()
    saved=save()
   }
@@ -121,23 +133,51 @@ function createRound(course,number,startTurn,selectHole){
  get('card').onclick=()=>{
   const table=get('scorecard')
   table.replaceChildren()
-  function row(values,header=false){
-   const tr=table.insertRow()
-   for(const value of values){
-    const cell=document.createElement(header?'th':'td')
-    cell.textContent=value
-    tr.append(cell)
-   }
-   return tr
+  function cell(row,text,header=false,span=1){
+   const td=document.createElement(header?'th':'td')
+   td.textContent=text
+   td.colSpan=span
+   row.append(td)
+   return td
   }
-  row(['Hole','Par',...players.map(p=>p.name)],true)
+  const headings=table.insertRow(),columns=table.insertRow()
+  for(const label of ['Hole','Par'])cell(headings,label,true).rowSpan=2
+  for(const p of players){
+   cell(headings,p.name,true,3).className='group'
+   for(const label of ['Score','GIR','FIR'])cell(columns,label,true)
+  }
+  function mark(row,hit){
+   const td=cell(row,hit==null?'—':hit?'✓':'×')
+   td.className=hit==null?'blank':hit?'hit':'miss'
+   td.title=hit==null?'Not recorded or not applicable':hit?'Hit':'Miss'
+  }
   course.holes.forEach((h,i)=>{
-   const tr=row([i+1,h.par??3,...players.map(p=>p.scores[i+1]?.toFixed(2)??'—')])
-   if(i+1===number)tr.className='current'
+   const n=i+1,tr=table.insertRow()
+   if(n===number)tr.className='current'
+   cell(tr,n)
+   cell(tr,h.par??3)
+   for(const p of players){
+    cell(tr,p.scores[n]?.toFixed(2)??'—').className='group'
+    const stats=p.stats?.[n]
+    mark(tr,stats?.gir)
+    mark(tr,stats?.fir)
+   }
   })
-  const summary=players.map(totals)
-  row(['Total','',...summary.map(t=>t.sum)],true)
-  row(['To par','',...summary.map(t=>t.relative)],true)
+  function rate(p,key){
+   const results=Object.values(p.stats??{}).filter(s=>s[key]!=null)
+   const hits=results.filter(s=>s[key]).length
+   return results.length?hits+'/'+results.length+' · '+Math.round(100*hits/results.length)+'%':'—'
+  }
+  function summary(label,values){
+   const tr=table.insertRow()
+   cell(tr,label,true,2)
+   for(const value of values)cell(tr,value,true,3).className='group'
+  }
+  const scores=players.map(totals)
+  summary('Total',scores.map(t=>t.sum))
+  summary('To par',scores.map(t=>t.relative))
+  summary('GIR',players.map(p=>rate(p,'gir')))
+  summary('FIR',players.map(p=>rate(p,'fir')))
   show(false)
  }
  const names=get('names'),start=get('startHole')
@@ -177,6 +217,7 @@ function createRound(course,number,startTurn,selectHole){
  }
  return {
   afterShot,
+  dispose:stop,
   reset(){stop();balls.delete(turn);render()},
   pause:()=>pause(true),
   get waiting(){return !get('advance').hidden},

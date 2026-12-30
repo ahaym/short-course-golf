@@ -1,5 +1,107 @@
+// Write the same grid and triangle diagonal used by ground() directly into
+// upload buffers. PlaneGeometry builds temporary JS arrays for the whole grid.
+function terrainGrid(nx,nz,width,depth,sMax,height){
+ const stride=nx+1,count=stride*(nz+1)
+ const positions=new Float32Array(count*3),uv=new Float32Array(count*2)
+ const indices=count>65535?new Uint32Array(nx*nz*6):new Uint16Array(nx*nz*6)
+ for(let row=0,k=0,i=0;row<=nz;row++){
+  const z=Math.fround(row*depth/nz-sMax)
+  for(let col=0;col<=nx;col++,k++){
+   const x=Math.fround(col*width/nx-width/2)
+   positions[3*k]=x
+   positions[3*k+1]=height(x,-z)
+   positions[3*k+2]=z
+   uv[2*k]=col/nx
+   uv[2*k+1]=1-row/nz
+   if(row===nz||col===nx)continue
+   indices[i++]=k;indices[i++]=k+stride;indices[i++]=k+1
+   indices[i++]=k+stride;indices[i++]=k+stride+1;indices[i++]=k+1
+  }
+ }
+ const land=new THREE.BufferGeometry()
+ land.setAttribute('position',new THREE.BufferAttribute(positions,3))
+ land.setAttribute('uv',new THREE.BufferAttribute(uv,2))
+ land.setIndex(new THREE.BufferAttribute(indices,1))
+ land.computeVertexNormals()
+ return land
+}
+
+// The ball still collides with the full height grid. For display,
+// connect fewer of its vertices away from the ball. Whole rows
+// and columns share the same spacing so adjacent cells cannot crack.
+function terrainDetail(land,nx,nz,width,depth,sMax){
+ const stride=nx+1
+ const dx=width/nx,dz=depth/nz
+ const step=4
+ const columns=new Uint16Array(nx+1),rows=new Uint16Array(nz+1)
+ function sample(axis,n,spacing,center){
+  let count=0
+  for(let i=0;i<n;){
+   axis[count++]=i
+   i+=Math.abs(i*spacing-center)<=28?1:step
+  }
+  axis[count++]=n
+  return count
+ }
+ let lastX,lastZ
+ const index=land.index
+ index.setUsage(THREE.DynamicDrawUsage)
+ return position=>{
+  // Snap the detail window so the index buffer stays fixed on most frames.
+  const x=Math.round(position.x/12)*12,z=Math.round(position.z/12)*12
+  if(lastX===x&&lastZ===z)return
+  lastX=x;lastZ=z
+  const w=sample(columns,nx,dx,x+width/2)
+  const h=sample(rows,nz,dz,z+sMax)
+  const ids=index.array
+  let k=0
+  for(let j=1;j<h;j++){
+   const top=rows[j-1]*stride,bottom=rows[j]*stride
+   for(let i=1;i<w;i++){
+    const a=top+columns[i-1],b=bottom+columns[i-1],c=top+columns[i],d=bottom+columns[i]
+    ids[k++]=a;ids[k++]=b;ids[k++]=c
+    ids[k++]=b;ids[k++]=d;ids[k++]=c
+   }
+  }
+  land.setDrawRange(0,k)
+  index.clearUpdateRanges()
+  index.addUpdateRange(0,k)
+  index.needsUpdate=true
+ }
+}
+
+// Share one draw per cutout material. Keep camera-facing rotation and hide
+// nearby obstructions without allocating a new object per plant per frame.
+function foliageBatches(scene,plants){
+ const T=THREE,plane=new T.PlaneGeometry(1,1)
+ const batches=[]
+ for(const [material,items] of plants){
+  const mesh=new T.InstancedMesh(plane,material,items.length)
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  mesh.frustumCulled=false
+  scene.add(mesh)
+  batches.push({mesh,items})
+ }
+ const inverse=new T.Quaternion(),rotation=new T.Quaternion(),angles=new T.Euler()
+ const local=new T.Vector3(),matrix=new T.Matrix4()
+ return (camera,yaw,pitch,distance)=>{
+  inverse.copy(camera.quaternion).invert()
+  rotation.setFromEuler(angles.set(-Math.max(0,pitch-.62)*.84,yaw,0))
+  for(const {mesh,items} of batches){
+   let count=0
+   for(const {position,scale} of items){
+    local.copy(position).sub(camera.position).applyQuaternion(inverse)
+    if(local.z<0&&local.z>-distance*.82&&Math.abs(local.x)<scale.x*.55+2&&Math.abs(local.y)<scale.y*.55)continue
+    mesh.setMatrixAt(count++,matrix.compose(position,rotation,scale))
+   }
+   mesh.count=count
+   mesh.instanceMatrix.needsUpdate=true
+  }
+ }
+}
+
 // Build one hole. Keep textures, terrain masks and scene construction local.
-function buildWorld(course,hole){
+function buildWorld(course,hole,renderer){
  const {yards,tee:teeHeight,green:greenHeight,slope}=hole
  const longHole=yards>170||!!hole.span||!!hole.spanZ
  const defFar=Math.max(220,yards+65), defDepth=defFar+100
@@ -7,9 +109,9 @@ function buildWorld(course,hole){
  const xHalf=spanX/2, sMin=hole.sMin??-100, sMax=sMin+spanZ, zCenter=(sMin+sMax)/2
  const camFar=Math.max(650,course.far||Math.max(yards*4,maxSpan*4.5))
  const T=THREE, scene=new T.Scene(), camera=new T.PerspectiveCamera(40,1,.06,camFar)
- const reduced=useReducedGraphics()
+ const reduced=renderer.pixelBudget===reducedPixelBudget
  const rand=d3.randomLcg(.385), R=(a,b)=>a+(b-a)*rand()
- const limit=reduced?1280:1792
+ const limit=reduced?1024:1792
  const scale=maxSpan>320?Math.min(6,limit/maxSpan):limit/320, texW=Math.round(spanX*scale), texH=Math.round(spanZ*scale)
  function canvas(w,h=w){let el=document.createElement('canvas');el.width=w;el.height=h;return el.getContext('2d',{willReadFrequently:true})}
  const c=canvas(texW,texH)
@@ -146,14 +248,13 @@ function buildWorld(course,hole){
   }
   c.putImageData(pix,0,row)
  })
- function tex(a){let t=new T.CanvasTexture(a.canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t}
+ function tex(a){let t=new T.CanvasTexture(a.canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=reduced?1:4;return t}
  function mesh(g,m,x=0,y=0,s=0){let o=new T.Mesh(g,m);o.position.set(x,y,-s);scene.add(o);return o}
- const density=reduced?1:1.5
+ const density=useCompactGrid()||reduced?1:1.5
  const segsX=Math.min(640,Math.max(160,Math.round(spanX*density))), segsZ=Math.min(1280,Math.max(160,Math.round(spanZ*density)))
- const land=new T.PlaneGeometry(spanX,spanZ,segsX,segsZ);land.rotateX(-PI/2);land.translate(0,0,-zCenter)
- let pos=land.attributes.position
- for(let i=0;i<pos.count;i++)pos.setY(i,height(pos.getX(i),-pos.getZ(i)))
- land.computeVertexNormals()
+ const land=terrainGrid(segsX,segsZ,spanX,spanZ,sMax,height)
+ const pos=land.attributes.position
+ const updateTerrain=terrainDetail(land,segsX,segsZ,spanX,spanZ,sMax)
  const turf=tex(c)
  mesh(land,new T.MeshLambertMaterial({map:turf}))
  const hemi=new T.HemisphereLight(0xfffdf2,0x8fa665,1.73);scene.add(hemi)
@@ -169,7 +270,9 @@ function buildWorld(course,hole){
  }
  let ripple=tex(waves);ripple.wrapS=ripple.wrapT=T.RepeatWrapping;ripple.repeat.set(Math.max(4,Math.round(11*spanX/320)),Math.max(4,Math.round(11*spanZ/320)))
  const waterMat=new T.MeshPhongMaterial({bumpMap:ripple,bumpScale:.33,color:course.sea??0x184353,specular:0xc6e5ff,shininess:course.waterShine||32})
- mesh(water,waterMat,0,0,zCenter)
+ // Dry holes above sea level never expose the water plane.
+ land.computeBoundingBox()
+ if(land.boundingBox.min.y<=.055||course.reflectiveWater)mesh(water,waterMat,0,0,zCenter)
  if(sky&&course.reflectiveWater){
   sky.onChange(p=>{
    if(p.waterColor)waterMat.color.setHex(p.waterColor)
@@ -179,7 +282,7 @@ function buildWorld(course,hole){
  }
  // Procedural tree cutouts, turned about the vertical axis with the camera.
  function treeArt(n){
-  const k=reduced?.5:.75
+  const k=reduced?.375:.75
   let a=canvas(512*k,768*k),pine=n<6,floral=n>9
   a.scale(k,k)
   function line(x,y,X,Y,w,col){a.strokeStyle=col;a.lineWidth=w;a.beginPath();a.moveTo(x,y);a.lineTo(X,Y);a.stroke()}
@@ -222,11 +325,15 @@ function buildWorld(course,hole){
   return new T.MeshLambertMaterial({map:tex(a),alphaTest:.32,side:T.DoubleSide})
  }
  const links=course.foliage==='links'
- const mats=d3.range(12).map(treeArt),fescueMats=links?d3.range(6).map(fescueArt):[],trees=[],plane=new T.PlaneGeometry(1,1)
+ const mats=d3.range(12).map(treeArt),fescueMats=links?d3.range(6).map(fescueArt):[],plants=new Map()
+ function plant(material,x,y,s,w,h){
+  if(!plants.has(material))plants.set(material,[])
+  plants.get(material).push({position:new V(x,y,-s),scale:new V(w,h,1)})
+ }
  function tree(x,s,h,n,shadow=true){
   let w=h*(n<6?.49:n<10?.88:1.35),y=height(x,s)
   if(y<.5)return
-  let obj=mesh(plane,mats[n],x,y+h*.49-.16,s);obj.scale.set(w,h,1);trees.push(obj)
+  plant(mats[n],x,y+h*.49-.16,s,w,h)
   if(shadow){
    c.save();c.translate(x,s);c.rotate(-.36);c.scale(h*.7,w*.47)
    let g=c.createRadialGradient(-.75,0,0,-.75,0,1);g.addColorStop(0,'#0b2118a6');g.addColorStop(.72,'#11271d67');g.addColorStop(1,'#19281300');c.fillStyle=g;c.fillRect(-1.75,-1,2,2);c.restore()
@@ -235,7 +342,7 @@ function buildWorld(course,hole){
  function fescue(x,s,h,n){
   let y=height(x,s)
   if(y<.45)return
-  let obj=mesh(plane,fescueMats[n%fescueMats.length],x,y+h*.44-.2,s);obj.scale.set(h*2.15,h,1);trees.push(obj)
+  plant(fescueMats[n%fescueMats.length],x,y+h*.44-.2,s,h*2.15,h)
  }
  if(course.forest!==false&&!links)for(let i=0;i<880;i++){
   let x=R(-xHalf+15,xHalf-15),s=R(sMin+8,sMax-8)
@@ -252,6 +359,7 @@ function buildWorld(course,hole){
  if(typeof course.scenery==='function'){
   course.scenery({scene,T,course,hole,height,span:maxSpan,spanX,spanZ,xHalf,sMin,sMax,zCenter,sky,canvas,tex,mesh,tree,fescue,waterMat,ripple,R})
  }
+ const orientPlants=foliageBatches(scene,plants)
  turf.needsUpdate=true
  const base=height(0,yards),basic=color=>new T.MeshBasicMaterial({color,side:T.DoubleSide})
  const pole=mesh(new T.CylinderGeometry(.014,.014,2.55),basic(0x32362a),0,base+1.27,yards)
@@ -323,9 +431,7 @@ function buildWorld(course,hole){
   const i=clamp(Math.floor((sMax-s)*scale),0,texH-1)*texW+clamp(Math.floor((x+xHalf)*scale),0,texW-1)
   return lieNames[lies[i]]
  }
- // Finish CPU-heavy terrain and foliage generation before opening a GPU context.
- const renderer=createCourseRenderer(reduced)
- const view=d3.select(document.body).append(()=>renderer.domElement)
+ const view=d3.select(renderer.domElement)
  if(renderer.mapView)renderer.setCourse({terrain:c.canvas,scale,xHalf,sMax,ball,cup,labels,pennant})
- return {scene,camera,renderer,view,trees,base,pole,pennant,ball,cup,labels,route,height,ground,normal,lieAt,sky,longHole}
+ return {scene,camera,view,orientPlants,updateTerrain,base,pole,pennant,ball,cup,labels,route,height,ground,normal,lieAt,sky,longHole}
 }
