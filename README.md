@@ -6,6 +6,12 @@ Run `python3 golf.py` with Python 3.9+ and open http://127.0.0.1:8000/ on the sa
 
 Use the course and hole menus above the score. Switching holes discards unfinished shots. You can also bookmark a hole. The game reuses the same WebGL context and R10 connection across holes. 3D rendering uses up to 1.8 million pixels, caps animation at 30 FPS and simplifies terrain away from the ball. The physics simulation uses the full collision grid. If the graphics context is lost, the game lowers the pixel budget to 560,000 and uses smaller textures on subsequent holes in that tab.
 
+## Driving range
+
+Choose **Driving Range** in the course menu or [open the range](http://127.0.0.1:8000/#range). Pick a target from 50 to 300 yards. Manual shots and R10 shots start from the same tee on a level fairway. The last flight stays visible until the next shot. **Clear** or a different target starts a new set. The set averages include in-bounds shots only. Offline is the absolute distance left or right of the center line at rest.
+
+After each shot, the overlay shows carry, total, ball speed, launch, spin and either offline distance on the range or apex on a course. With foam compensation enabled, it shows the adjusted flight values. The course results also show flat carry for comparison with uphill and downhill shots.
+
 ## Rounds and players
 
 Choose **Players** to start a round with one to four players sharing the same device. Everyone tees off in list order. After each shot, the player farthest from the pin goes next, even if that means playing twice in a row. List order breaks ties. Finished players sit out until the next hole. The game waits 5 seconds between players and 15 seconds between holes. **Pause** freezes the countdown and **Resume** continues it. Select the countdown button to advance immediately. Opening the scorecard or replaying a shot pauses the timer.

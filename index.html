@@ -2,6 +2,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317352b'/%3E%3Cpath d='M10 26V5' stroke='white' stroke-width='2'/%3E%3Cpath d='M11 5L27 10L11 15Z' fill='%23ffdf80'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="golf.css">
 <body><div id="gameUI"><div id="status">Building the course…</div><header><small id="club"></small><h1 id="courseName"></h1><span id="holeInfo"></span></header><button id="range">Yardages</button><footer><nav></nav><aside>Drag to orbit　·　Scroll or pinch to zoom　·　F for fullscreen</aside></footer><div id="phase"></div>
+<div id="shotMetrics" hidden aria-label="Last shot"></div>
 <main>
 <div class="row" style="margin-bottom:8px">
 <select id="course" aria-label="Course"></select>
@@ -33,6 +34,7 @@
 </form>
 </dialog>
 <section><div><small id="score"></small><h2 id="distance"></h2><span id="elevation" hidden></span></div><button id="reset">Restart</button></section>
+<p id="rangeSummary" hidden></p>
 <div id="monitor" hidden>
 <div class="row"><small>APPROACH R10</small><button id="toggle" class="selected">Use manual</button></div>
 <div id="live">
@@ -76,6 +78,7 @@
 <script src="js/courses.js"></script>
 <script src="js/sky.js"></script>
 <script src="js/courses/azalea.js"></script>
+<script src="js/courses/range.js"></script>
 <script src="js/courses/tideline.js"></script>
 <script src="js/courses/clover.js"></script>
 <script src="js/courses/headland.js"></script>
@@ -90,6 +93,7 @@
 <script src="js/foam.js"></script>
 <script src="js/r10.js"></script>
 <script src="js/round.js"></script>
+<script src="js/shot-display.js"></script>
 <script src="js/game.js"></script>
 <!--
 The MIT License

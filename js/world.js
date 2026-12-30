@@ -204,6 +204,7 @@ function buildWorld(course,hole,renderer){
  c.fillStyle=course.rough||'#59813b';c.fillRect(-xHalf,sMin,spanX,spanZ)
  course.paintRough?.(c,hole,xHalf,sMin,sMax)
  paint(false)
+ course.paintTargets?.(c,hole)
  // Keep the bank local to the shoreline. A wider blur used to lower even
  // the cup on short holes. Ignore the faint tail of the mask, then ease
  // down to the pond floor, crossing water level near the drawn edge.
@@ -213,6 +214,7 @@ function buildWorld(course,hole,renderer){
  }
  const mounds=hole.mounds||[]
  function height(x,s){
+  if(course.practice)return teeHeight
   const i=clamp(Math.floor((sMax-s)*scale),0,texH-1)*texW+clamp(Math.floor((x+xHalf)*scale),0,texW-1)
   const lake=bankDepth(lakeMask[i])
   const sand=clamp(sandMask[i]/195)

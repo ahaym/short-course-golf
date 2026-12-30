@@ -6,14 +6,15 @@ function startHole(renderer,releasePrograms){
 const courseSelect=document.getElementById('course'),holeSelect=document.getElementById('hole')
 const [slug,index]=location.hash.slice(1).split('/')
 const course=courses.find(c=>c.id===slug||c.legacyId===slug)||courses[0]
+const practice=course.practice===true
 const requestedHole=Number(index)
-const number=Number.isInteger(requestedHole)&&course.holes[requestedHole-1]?requestedHole:1
+const number=Number.isInteger(requestedHole)&&course.holes[requestedHole-1]?requestedHole:(course.defaultHole??1)
 const hole=course.holes[number-1],{yards,tee:teeHeight,par=3}=hole
 const holeLabel=i=>'Hole '+String(i).padStart(2,'0')
 for(const c of courses)courseSelect.add(new Option(c.club,c.id))
 course.holes.forEach((h,i)=>{
  const p=h.par??3
- holeSelect.add(new Option(holeLabel(i+1)+(p!==3?' · Par '+p:'')+' · '+h.yards+' yd',i+1))
+ holeSelect.add(new Option(practice?h.yards+' yd target':holeLabel(i+1)+(p!==3?' · Par '+p:'')+' · '+h.yards+' yd',i+1))
 })
 courseSelect.value=course.id
 holeSelect.value=number
@@ -31,17 +32,24 @@ if(course.attribution){
  credit.hidden=false
 }
 document.getElementById('holeInfo').textContent=holeLabel(number)+' · Par '+par+' · '+yards+' yd'
-document.title=course.club+' · '+course.name+' · '+holeLabel(number)
+if(practice){
+ holeSelect.setAttribute('aria-label','Range target')
+ document.getElementById('club').textContent='PRACTICE GROUNDS'
+ document.getElementById('courseName').textContent=course.club
+ document.getElementById('holeInfo').textContent='Level fairway · '+yards+' yd target'
+}
+document.title=practice?course.club+' · '+yards+' yd':course.club+' · '+course.name+' · '+holeLabel(number)
 function selectHole(id,n){location.hash=id+'/'+n}
-courseSelect.onchange=()=>selectHole(courseSelect.value,1)
+courseSelect.onchange=()=>selectHole(courseSelect.value,courses[courseSelect.selectedIndex].defaultHole??1)
 holeSelect.onchange=()=>selectHole(course.id,holeSelect.value)
-const round=createRound(course,number,startTurn,selectHole)
+const round=practice?null:createRound(course,number,startTurn,selectHole)
+const range=practice?rangeSession(yards):null
 
 const {scene,camera,view,orientPlants,updateTerrain,base,pole,pennant,ball,cup,labels,route,height,ground,normal,lieAt,sky,longHole}=buildWorld(course,hole,renderer)
 const {pin,flatDist,direction,reference,solve,simulate}=createPhysics({ground,normal,lieAt,base},yards)
 const T=THREE
 const chip=yards<=30
-const maxZoom=Math.max(260,yards*3)
+const maxZoom=Math.max(practice?700:260,yards*3)
 const framing=chip?yards+9:yards
 // Use the mapped tee bearing when supplied, otherwise aim at the stock landing area.
 const teeAim=hole.aim??layupAim(hole.carry,new V())
@@ -54,20 +62,28 @@ const presets={
  Green:[yards-1,chip?19:33,.32,.64,44],
  Aerial:[yards/2,framing*1.55,1.48,.20,51]
 }
+if(practice){
+ presets.Tee=[60,80,.067,0,44]
+ presets.Overview=[145,340,.77,0,54]
+ presets.Aerial=[170,425,1.55,0,54]
+ presets.Target=[yards,47,.91,.2,44]
+ delete presets.Green
+}
 if(renderer.mapView){
  const details=document.createElement('details')
  const summary=document.createElement('summary')
  summary.textContent='2D view · Reload in browser to retry 3D'
  details.append(summary,renderer.failure)
  document.getElementById('sky').parentElement.replaceWith(details)
- const span=Math.max(25,yards*1.5)
- presets.Overview=[yards/2,span,0,0,40]
+ const span=practice?450:Math.max(25,yards*1.5)
+ presets.Overview=[practice?165:yards/2,span,0,0,40]
  presets.Tee=[yards*.12,span*.4,0,0,40]
- presets.Green=[yards,Math.min(60,span),0,0,40]
- presets.Aerial=[yards/2,span*1.4,0,0,40]
+ if(!practice)presets.Green=[yards,Math.min(60,span),0,0,40]
+ presets.Aerial=[practice?170:yards/2,span*1.4,0,0,40]
  document.querySelector('aside').textContent='2D course · Drag to pan · Scroll or pinch to zoom'
 }
-let state=presets.Overview.slice(),timer,active='Overview'
+const initialView=practice&&!renderer.mapView?'Tee':'Overview'
+let state=presets[initialView].slice(),timer,active=initialView
 const buttons=d3.select('nav').selectAll('button').data(Object.keys(presets)).join('button').text(d=>d).on('click',(e,d)=>go(d))
 const draw=paceRendering(renderer,renderFrame)
 function renderFrame(){
@@ -140,18 +156,18 @@ function monitor(){
  el('toggle').textContent=live?'Use manual':'Use R10'
  courseSelect.disabled=holeSelect.disabled=el('toggle').disabled=busy
  el('next').disabled=el('pause').disabled=el('players').disabled=el('card').disabled=busy
- el('controls').hidden=live||done||round.waiting
- el('hit').hidden=!done&&(live||round.waiting)
- el('target').disabled=busy||done||round.waiting
+ el('controls').hidden=live||done||round?.waiting
+ el('hit').hidden=!done&&(live||round?.waiting)
+ el('target').disabled=busy||done||round?.waiting
  el('axisMode').disabled=busy
  el('autoFinish').disabled=el('foam').disabled=el('strength').disabled=el('spinBlend').disabled=busy
- el('connection').textContent=!server?'Reconnecting to server…':!connected?'Waiting for Garmin Golf':busy?'Shot in progress':done?'Hole complete':round.waiting?'Waiting for next player':'Ready for shot'
+ el('connection').textContent=!server?'Reconnecting to server…':!connected?'Waiting for Garmin Golf':busy?'Shot in progress':done?'Hole complete':round?.waiting?'Waiting for next player':'Ready for shot'
  el('setup').hidden=connected
 }
 function target(){return el('target').valueAsNumber||0}
 function aim(){
  remove(aimLine);aimLine=null
- if(!done&&!busy&&!round.waiting){
+ if(!done&&!busy&&!round?.waiting){
  let d=direction(spot,live?target():q.aim),len=Math.min(flatDist(spot,pin)*1.15,!live&&q.mode==='Putt'?12:24)
  aimLine=line(d3.range(61).map(i=>{let p=spot.clone().addScaledVector(d,i*len*M/60);p.y=ground(p.x,p.z)+.07;return p.divideScalar(M)}),0xffe089,true)
  }
@@ -178,11 +194,15 @@ if(par>3){
  el('preset').querySelector('[value=wedge]').textContent='Stock shot'
  el('preset').querySelector('[value=check]').textContent='High approach'
 }
-function preset(name){
+function preset(name,carryOverride){
  const [targetCarry,angle,rpm]=stockShot(flatDist(spot,pin))
  const driver=course.driverCarry??Math.max(230,Math.min(265,hole.carry))
  const wood=course.woodCarry??215
- const shots=par>3?{
+ const shots=practice?{
+  driver:[245,12,2600,0,0],wood:[215,14,3500,0,0],iron:[155,19,5800,0,0],
+  wedge:[100,32,8500,0,0],check:[80,39,10000,0,0],
+  low:[90,14,2200,0,0],fade:[150,19,5400,8,-3]
+ }:par>3?{
   driver:[driver,11,2400,0,0],
   wood:[wood,13.5,3400,0,0],
   iron:[175,18.5,5800,0,0],
@@ -209,7 +229,9 @@ function preset(name){
  }
  const [carry,launch,spin,axis,aim]=shots[name]||shots.wedge
  const lineAim=strokes===0&&hole.aim!=null?teeAim:layupAim(carry)
- q={mode:'Carry',carry,launch,spin,axis,aim:aim+lineAim,speed:81,pace:10};el('preset').value=name;form()
+ q={mode:'Carry',carry:carryOverride??carry,launch,spin,axis,aim:aim+lineAim,speed:81,pace:10}
+ el('preset').value=carryOverride==null?name:'custom'
+ form()
 }
 function form(){
  let putt=q.mode==='Putt'
@@ -240,7 +262,7 @@ try{autoFinish.checked=localStorage.getItem('golf.autoFinish')==='true'}catch{}
 autoFinish.onchange=()=>{
  try{localStorage.setItem('golf.autoFinish',String(autoFinish.checked))}catch{}
  // Allow a player to opt in after seeing where a shot stopped.
- if(!autoFinish.checked||busy||done||!previous||previous.penalty)return
+ if(practice||!autoFinish.checked||busy||done||!previous||previous.penalty)return
  automatic=expectedFinish(lieAt(spot),flatDist(spot,pin),true)
  if(automatic){
   done=true
@@ -297,7 +319,9 @@ function startTurn(saved){
  finish(previous,true)
 }
 function reset(){
- round.reset()
+ round?.reset()
+ range?.reset()
+ el('shotMetrics').hidden=true
  regulation={}
  el('target').value=teeAim
  el('reading').textContent=el('warning').textContent=''
@@ -307,23 +331,44 @@ function reset(){
  el('phase').textContent=el('message').textContent=el('results').textContent=el('error').textContent=''
  el('last').textContent='SHOT DATA';el('note').textContent='Greens use expected PGA Tour putts. Enable auto-finish to also score shots that stop off the green inside 20 yards using scramble or sand save odds.'
  el('hit').disabled=false;el('replay').disabled=true
- state=full(presets.Overview);active='Overview';score();preset(par>=4&&yards>=280?'driver':yards>170?'iron':'wedge')
+ active=initialView;state=full(presets[active])
+ if(practice){
+  el('note').textContent='Offline measures the final distance left or right of the center line. Changing targets starts a new practice set.'
+  preset(yards>=250?'driver':yards>=200?'wood':yards>=150?'iron':'wedge',yards)
+ }else{
+  score();preset(par>=4&&yards>=280?'driver':yards>170?'iron':'wedge')
+ }
 }
 function results(r){
  let d=flatDist(r.end,pin)
+ showShotMetrics(r,practice)
  el('last').textContent='LAST SHOT'
  el('message').textContent=r.penalty?r.penalty+' · +1 penalty':r.holed?'In the cup!':lieAt(r.end)+' · '+fmt(d*3)+' ft away'
  let stats=r.putt?[['Putt',fmt(r.total*3)+' ft'],['Speed',fmt(r.speed)+' mph'],['Left',fmt(d*3)+' ft']]:
  [['Carry',fmt(r.carry)+' yd'],['Total',fmt(r.total)+' yd'],['Net run',(r.run>.05?'+':'')+fmt(r.run)+' yd'],[r.rawSpeed===undefined?'Ball speed':'Adjusted',fmt(r.speed)+' mph'],['Apex',fmt(r.apex)+' yd'],['Back roll',fmt(Math.max(0,r.back))+' yd']]
+ if(!r.putt&&!practice)stats.splice(1,0,['Flat carry',fmt(r.flatCarry)+' yd'])
+ if(practice){
+  el('message').textContent=r.penalty?'Outside range':fmt(d)+' yd from target'
+  stats.push(['Offline',fmt(Math.abs(r.end.x/M))+' yd'+(Math.abs(r.end.x/M)<.05?'':r.end.x<0?' L':' R')])
+ }
  if(r.rawSpeed!==undefined){
-  stats.splice(3,0,['Original speed',fmt(r.rawSpeed)+' mph'])
+  stats.splice(practice?3:4,0,['Original speed',fmt(r.rawSpeed)+' mph'])
   stats.push(['Original spin',Math.round(r.rawSpin)+' rpm'],['Adjusted spin',Math.round(r.adjustedSpin)+' rpm'])
  }
  d3.select('#results').selectAll('div').data(stats).join('div').text(d=>d[0]).append('b').text(d=>d[1])
+ if(practice)return
  el('note').textContent=r.penalty?'Replay from the same spot with one penalty stroke.':r.putt?'Pace includes the effects of slope and rolling resistance.':'Net run is signed travel along the launch line after landing. Back roll measures retreat from the farthest point.'
 }
 function finish(r,replay){
  busy=false;el('phase').textContent=''
+ if(practice){
+  if(!replay)range.record(r)
+  el('replay').disabled=el('hit').disabled=false
+  results(r);place(spot)
+  active=initialView;state=full(presets[active])
+  form()
+  return
+ }
  if(!replay){
   strokes+=r.penalty?2:1
   if(!r.penalty)spot=r.end.clone()
@@ -353,10 +398,11 @@ function finish(r,replay){
  state=full([-mid.z,Math.max(3.5,dist*1.6+2),.53,done?.3:Math.atan2(-d.x,-d.z),44,mid.x])
  }
  form()
- if(done||round.waiting)document.querySelector("main").scrollTop=0
+ if(done||round?.waiting)document.querySelector("main").scrollTop=0
 }
 function animate(r,replay=false){
- if(replay)round.pause()
+ el('shotMetrics').hidden=true
+ if(replay)round?.pause()
  el('phase').textContent=r.putt?'Putting…':'Launching…';ball.visible=true;busy=true;pole.visible=pennant.visible=!r.putt;timer?.stop();active='';el('controls').disabled=el('hit').disabled=el('replay').disabled=true
  monitor()
  if(aimLine)aimLine.visible=false
@@ -380,6 +426,9 @@ function playShot(input){
  const adjusted=el('foam').checked && input.mode==='Ball speed'
  const launch=adjusted?compensateFoam(input,el('strength').valueAsNumber,el('spinBlend').valueAsNumber):input
  const shot=simulate(spot,launch)
+ shot.launch=launch.launch
+ shot.spin=launch.spin
+ if(!practice&&!shot.putt)shot.flatCarry=reference(spot,launch,shot.speed*.44704)
  if(adjusted){
   shot.rawSpeed=input.speed
   shot.rawSpin=input.spin
@@ -389,7 +438,7 @@ function playShot(input){
  animate(shot)
 }
 function hitShot(){
- if(busy||round.waiting&&!done)return
+ if(busy||round?.waiting&&!done)return
  if(done)return reset()
  el('error').textContent=''
  for(const field of el('fields').querySelectorAll('input')){
@@ -446,7 +495,7 @@ const receiver={
  onShot(reading){
   if(!live)return
   const warn=el('warning')
-  if(busy||done||round.open||round.waiting){warn.textContent='Shot ignored. Wait for Ready for shot.';return}
+  if(busy||done||round?.open||round?.waiting){warn.textContent='Shot ignored. Wait for Ready for shot.';return}
   if(!el('target').checkValidity()){warn.textContent='Shot ignored. Set target between −90° and 90°.';return}
   const {speed,launch,aim,spin,axis,face}=reading
   const mode=axisMode.value
@@ -484,7 +533,7 @@ function resize(redraw=true){
  }
  canvas.style.width=w+'px';canvas.style.height=h+'px'
  camera.aspect=w/h
- if(!renderer.mapView)presets.Overview[1]=longHole?Math.min(maxZoom,overDist*Math.max(1,1.15/camera.aspect)):Math.min(maxZoom,framing*Math.max(1.25,1.29/camera.aspect))
+ if(!renderer.mapView&&!practice)presets.Overview[1]=longHole?Math.min(maxZoom,overDist*Math.max(1,1.15/camera.aspect)):Math.min(maxZoom,framing*Math.max(1.25,1.29/camera.aspect))
  if(active==='Overview')state=full(presets.Overview)
  if(redraw)draw()
 }
@@ -499,7 +548,7 @@ return {receiver,scheduleResize,dispose(){
  clock?.stop()
  cancelAnimationFrame(pendingResize)
  draw.dispose()
- round.dispose()
+ round?.dispose()
  view.on('.zoom',null)
  view.property('__zoom',d3.zoomIdentity)
  releasePrograms?.()

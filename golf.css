@@ -150,3 +150,46 @@ body[data-course="alder"]{--gold:#efd192}
  [data-course="alder"] #holeInfo{font-size:11px}
  [data-course="alder"] #holeTip{font-size:14px;margin:9px 0}
 }
+
+/* Keep the middle of the viewport clear for the flight and target line. */
+#shotMetrics:not([hidden]){
+ position:fixed;left:24px;top:53%;transform:translateY(-50%);pointer-events:none;
+ display:grid;gap:6px;grid-template-columns:clamp(126px,12vw,166px);
+ font-variant-numeric:tabular-nums
+}
+#shotMetrics div{
+ padding:clamp(6px,1vh,12px) 13px;border-radius:10px;background:#092721ed;
+ border:1px solid #ffffff38;box-shadow:0 3px 12px #051b1926;white-space:nowrap
+}
+#shotMetrics span{display:block;font:650 10px/1.5 system-ui;letter-spacing:1.4px;color:#c8ded5;text-transform:uppercase}
+#shotMetrics strong{font:650 clamp(24px,3.7vh,36px)/1.1 system-ui;letter-spacing:-.04em}
+#shotMetrics em{font:500 13px system-ui;margin-left:5px;color:#d4e1d7}
+#shotMetrics div:first-child{background:#ffdf80;border-color:#fff2c2}
+#shotMetrics div:first-child :is(span,strong,em){color:#102e24}
+#rangeSummary{background:#173d32;border-radius:9px;padding:12px;color:#e1eee8;font-variant-numeric:tabular-nums}
+[data-course="range"] #autoFinish{display:none}
+[data-course="range"] label[hidden]{display:none}
+[data-course="range"] #course{width:55%}
+[data-course="range"] header{text-shadow:0 1px 5px #13261f88}
+@media(max-height:760px) and (min-width:781px){
+ #shotMetrics:not([hidden]){top:54%;left:12px;gap:4px}
+ #shotMetrics div{padding:4px 10px}
+ #shotMetrics strong{font-size:23px}
+}
+@media(max-width:780px),(max-height:610px){
+ #gameUI:has(#shotMetrics:not([hidden])) header{display:none}
+ #shotMetrics:not([hidden]){
+  left:8px;right:calc(var(--panel) + 8px);top:8px;transform:none;gap:4px;
+  grid-template-columns:repeat(3,1fr);max-width:480px
+ }
+ #shotMetrics div{padding:5px 8px;border-radius:8px}
+ #shotMetrics strong{font-size:clamp(17px,4.8vw,23px)}
+ #shotMetrics em{font-size:11px;margin-left:3px}
+ #shotMetrics span{font-size:9px;letter-spacing:.7px}
+ #gameUI:has(#shotMetrics:not([hidden])) #range{top:116px;padding:6px 10px;font-size:11px}
+}
+@media(max-height:600px) and (max-width:780px){
+ #shotMetrics:not([hidden]){grid-template-columns:repeat(6,1fr);max-width:none}
+ #shotMetrics div{padding:4px}
+ #gameUI:has(#shotMetrics:not([hidden])) #range{top:62px}
+}
