@@ -52,10 +52,10 @@
 <label class="row">Auto-finish under 20 yd <input type="checkbox" id="autoFinish"></label>
 <label class="row">Foam ball compensation <input type="checkbox" id="foam"></label>
 <div id="foamOptions" hidden>
-<label class="row" for="strength">Boost at 72 mph <output id="boost"></output></label>
-<input id="strength" type="range" min="10" max="45" step="1" value="30">
+<label class="row" for="strength">Foam strength <output id="boost"></output></label>
+<input id="strength" type="range" min="15" max="35" step="1" value="23">
 <p id="foamPreview"></p>
-<p id="foamHelp">Boost falls 0.52 points per mph above 72 and rises below it. Calibrated for Almost Golf balls, SW–8i. Spin passes through as measured.</p>
+<p id="foamHelp">Two-factor model: half the deficit from launch geometry, half from impact speed, bounded between ×1.21 and ×1.34. Slider nudges the whole correction up or down. Calibrated for Almost Golf balls, SW–8i. Spin passes through as measured.</p>
 </div>
 </div>
 <div id="putts" hidden>
